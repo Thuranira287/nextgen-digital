@@ -1,0 +1,14 @@
+{
+  "name": "NextGen Digital Hub",
+  "short_name": "NextGen Hub",
+  "description": "Empowering Kenyan youth through digital literacy, coding, AI, and cybersecurity education.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#0a1a3c",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

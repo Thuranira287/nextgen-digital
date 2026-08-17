@@ -1,0 +1,38 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.example
+*.log
+.DS_Store
+__pycache__/
+*.py[cod]
+seed.ts
+README.md
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Testing
+coverage/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

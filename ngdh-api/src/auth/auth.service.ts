@@ -1,0 +1,250 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import * as argon2 from 'argon2';
+import { randomBytes, createHash } from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
+
+interface RequestMeta {
+  ip?: string;
+  userAgent?: string;
+}
+
+interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+  refreshExpiresAt: Date;
+}
+
+@Injectable()
+export class AuthService {
+  private readonly maxFailedLogins: number;
+  private readonly lockoutMinutes: number;
+
+  constructor(
+    private prisma: PrismaService,
+    private jwt: JwtService,
+    private config: ConfigService,
+    private audit: AuditService,
+  ) {
+    this.maxFailedLogins = Number(this.config.get('MAX_FAILED_LOGINS') ?? 5);
+    this.lockoutMinutes = Number(this.config.get('LOCKOUT_MINUTES') ?? 15);
+  }
+
+  async register(dto: RegisterDto, meta: RequestMeta) {
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
+    if (existing) {
+      // Same response as a generic failure would be even safer against
+      // account enumeration; ConflictException is used here for UX clarity
+      // since public self-registration (not password reset) is lower risk.
+      throw new ConflictException('An account with this email already exists');
+    }
+
+    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email.toLowerCase(),
+        fullName: dto.fullName,
+        phone: dto.phone,
+        passwordHash,
+        role: 'STUDENT',
+      },
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: 'auth.register',
+      entityType: 'User',
+      entityId: user.id,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return this.issueTokenPair(user.id, user.email, user.role, meta);
+  }
+
+  async login(dto: LoginDto, meta: RequestMeta) {
+    const email = dto.email.toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    // Constant-shape response whether the user exists or not, to resist
+    // account enumeration. We still run a hash comparison against a dummy
+    // hash when no user is found, so response timing doesn't leak existence.
+    const dummyHash = '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RCbNhX6XCX8xEHhHTHTPUXY7XZQY8XZ9j8oBQVLh+bU';
+    if (!user || !user.passwordHash) {
+      await argon2.verify(dummyHash, dto.password).catch(() => false);
+      await this.audit.record({ action: 'auth.login.failure', metadata: { email }, ip: meta.ip, userAgent: meta.userAgent });
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      await this.audit.record({
+        userId: user.id,
+        action: 'auth.login.blocked_locked',
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      throw new ForbiddenException(
+        `Account temporarily locked due to repeated failed logins. Try again after ${user.lockedUntil.toISOString()}.`,
+      );
+    }
+
+    if (!user.isActive) {
+      throw new ForbiddenException('This account has been deactivated');
+    }
+
+    const valid = await argon2.verify(user.passwordHash, dto.password);
+    if (!valid) {
+      await this.registerFailedLogin(user.id);
+      await this.audit.record({
+        userId: user.id,
+        action: 'auth.login.failure',
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Successful login resets the failure counter.
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: 0, lockedUntil: null },
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: 'auth.login.success',
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return this.issueTokenPair(user.id, user.email, user.role, meta);
+  }
+
+  /**
+   * Refresh-token rotation with reuse detection: each refresh consumes the
+   * presented token and issues a new one in the same "family". If a token
+   * is presented that's already been revoked/replaced — a sign it was
+   * stolen and replayed — the ENTIRE family is revoked, forcing re-login
+   * everywhere, and the event is audited as a likely compromise.
+   */
+  async refresh(rawRefreshToken: string, meta: RequestMeta): Promise<TokenPair> {
+    const tokenHash = this.hashToken(rawRefreshToken);
+    const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+
+    if (!stored) {
+      throw new UnauthorizedException('Invalid session, please log in again');
+    }
+
+    if (stored.revokedAt || stored.expiresAt < new Date()) {
+      // Reuse of an already-rotated/expired token: revoke the whole family.
+      await this.prisma.refreshToken.updateMany({
+        where: { family: stored.family, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.record({
+        userId: stored.userId,
+        action: 'auth.refresh.reuse_detected',
+        metadata: { family: stored.family },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      throw new UnauthorizedException('Session invalidated, please log in again');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: stored.userId } });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('Invalid session, please log in again');
+    }
+
+    // Rotate: revoke the old token, issue a new one in the same family.
+    await this.prisma.refreshToken.update({
+      where: { id: stored.id },
+      data: { revokedAt: new Date() },
+    });
+
+    return this.issueTokenPair(user.id, user.email, user.role, meta, stored.family);
+  }
+
+  async logout(rawRefreshToken: string, userId: string, meta: RequestMeta) {
+    const tokenHash = this.hashToken(rawRefreshToken);
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, userId },
+      data: { revokedAt: new Date() },
+    });
+    await this.audit.record({ userId, action: 'auth.logout', ip: meta.ip, userAgent: meta.userAgent });
+  }
+
+  /** Revokes every active session for a user — used on password change or admin-forced logout. */
+  async revokeAllSessions(userId: string) {
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  private async registerFailedLogin(userId: string) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginCount: { increment: 1 } },
+    });
+
+    if (user.failedLoginCount >= this.maxFailedLogins) {
+      const lockedUntil = new Date(Date.now() + this.lockoutMinutes * 60_000);
+      await this.prisma.user.update({ where: { id: userId }, data: { lockedUntil } });
+      await this.audit.record({ userId, action: 'auth.account.locked', metadata: { lockedUntil } });
+    }
+  }
+
+  private async issueTokenPair(
+    userId: string,
+    email: string,
+    role: string,
+    meta: RequestMeta,
+    family?: string,
+  ): Promise<TokenPair> {
+    const accessToken = await this.jwt.signAsync(
+      { sub: userId, email, role, type: 'access' },
+      {
+        secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
+        expiresIn: this.config.get('JWT_ACCESS_TTL') ?? '15m',
+      },
+    );
+
+    const rawRefreshToken = randomBytes(48).toString('hex');
+    const tokenHash = this.hashToken(rawRefreshToken);
+    const ttlDays = this.parseDays(this.config.get('JWT_REFRESH_TTL') ?? '30d');
+    const expiresAt = new Date(Date.now() + ttlDays * 86_400_000);
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash,
+        family: family ?? randomBytes(16).toString('hex'),
+        expiresAt,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      },
+    });
+
+    return { accessToken, refreshToken: rawRefreshToken, refreshExpiresAt: expiresAt };
+  }
+
+  /** Refresh tokens are only ever stored as a SHA-256 hash — never plaintext — like a password. */
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  private parseDays(ttl: string): number {
+    const match = /^(\d+)d$/.exec(ttl);
+    return match ? Number(match[1]) : 30;
+  }
+}

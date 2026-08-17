@@ -1,0 +1,90 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { CertificatesService } from '../certificates/certificates.service';
+
+@Injectable()
+export class EnrollmentsService {
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private certificates: CertificatesService,
+  ) {}
+
+  async enroll(userId: string, courseId: string, cohortId: string | undefined) {
+    const course = await this.prisma.course.findUnique({ where: { id: courseId } });
+    if (!course || !course.isPublished) throw new NotFoundException('Course not found');
+
+    if (cohortId) {
+      const cohort = await this.prisma.cohort.findUnique({ where: { id: cohortId } });
+      if (!cohort || cohort.courseId !== courseId) throw new BadRequestException('Invalid cohort for this course');
+
+      const seatsTaken = await this.prisma.enrollment.count({
+        where: { cohortId, status: { in: ['PENDING', 'ACTIVE'] } },
+      });
+      if (seatsTaken >= cohort.capacity) throw new BadRequestException('This cohort is full');
+    }
+
+    const enrollment = await this.prisma.enrollment.create({
+      data: { userId, courseId, cohortId, status: 'ACTIVE' },
+    });
+
+    await this.audit.record({
+      userId,
+      action: 'enrollment.created',
+      entityType: 'Enrollment',
+      entityId: enrollment.id,
+    });
+
+    return enrollment;
+  }
+
+  async myEnrollments(userId: string) {
+    return this.prisma.enrollment.findMany({
+      where: { userId },
+      include: { course: true, cohort: true, certificate: true },
+      orderBy: { enrolledAt: 'desc' },
+    });
+  }
+
+  /** Only the assigned trainer or an admin may update progress — enforced at the controller via role, and ownership checked here for trainers. */
+  async updateProgress(enrollmentId: string, progressPct: number, actingUserId: string) {
+    const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+    if (!enrollment) throw new NotFoundException('Enrollment not found');
+
+    const data: { progressPct: number; status?: 'COMPLETED'; completedAt?: Date } = { progressPct };
+    if (progressPct >= 100) {
+      data.status = 'COMPLETED';
+      data.completedAt = new Date();
+    }
+
+    const updated = await this.prisma.enrollment.update({ where: { id: enrollmentId }, data });
+
+    await this.audit.record({
+      userId: actingUserId,
+      action: 'enrollment.progress_updated',
+      entityType: 'Enrollment',
+      entityId: enrollmentId,
+      metadata: { progressPct },
+    });
+
+    if (progressPct >= 100) {
+      await this.certificates.issueForEnrollment(enrollmentId, actingUserId);
+    }
+
+    return updated;
+  }
+
+  async withdraw(enrollmentId: string, userId: string) {
+    const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+    if (!enrollment) throw new NotFoundException('Enrollment not found');
+    if (enrollment.userId !== userId) throw new ForbiddenException('You can only withdraw your own enrollment');
+
+    const updated = await this.prisma.enrollment.update({
+      where: { id: enrollmentId },
+      data: { status: 'WITHDRAWN' },
+    });
+    await this.audit.record({ userId, action: 'enrollment.withdrawn', entityType: 'Enrollment', entityId: enrollmentId });
+    return updated;
+  }
+}

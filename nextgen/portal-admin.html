@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Console — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
+      <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <span class="brand-text">NextGen Digital Hub<small>Admin Console</small></span>
+    </a>
+    <div class="nav-actions">
+      <button class="icon-btn" data-theme-toggle aria-label="Toggle dark mode"><span data-theme-icon>☾</span></button>
+      <a class="btn btn-ghost" href="index.html">Main site</a>
+      <button class="btn btn-primary" id="logout-btn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<div class="portal-shell">
+  <div class="wrap">
+    <div class="portal-topbar">
+      <div>
+        <h1 id="welcome-heading">Admin Console</h1>
+        <div class="who" id="who-line">Loading your account…</div>
+      </div>
+    </div>
+
+    <div class="portal-tabs">
+      <button class="portal-tab active" data-tab="courses">Courses</button>
+      <button class="portal-tab" data-tab="enrollments">Enrollments</button>
+      <button class="portal-tab" data-tab="certificates">Certificates</button>
+      <button class="portal-tab" data-tab="donations">Donations</button>
+      <button class="portal-tab" data-tab="contact">Contact Messages</button>
+      <button class="portal-tab" data-tab="volunteers">Volunteer Applications</button>
+      <button class="portal-tab" data-tab="newsletter">Newsletter</button>
+      <button class="portal-tab" data-tab="users">Users</button>
+    </div>
+
+    <!-- Courses -->
+    <section class="portal-panel active" data-panel="courses">
+      <div class="card" style="margin-bottom:20px;">
+        <h3 style="font-size:15px;margin-bottom:14px;">Create a new course</h3>
+        <form id="course-form" class="form-grid">
+          <div class="field-row">
+            <div class="field"><label>Title</label><input name="title" required maxlength="160" /></div>
+            <div class="field"><label>Slug</label><input name="slug" required pattern="[a-z0-9-]+" placeholder="coding-academy" /></div>
+          </div>
+          <div class="field"><label>Description</label><textarea name="description" required minlength="10"></textarea></div>
+          <div class="field-row">
+            <div class="field"><label>Level</label><select name="level"><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option></select></div>
+            <div class="field"><label>Duration (weeks)</label><input name="durationWeeks" type="number" min="1" max="52" value="8" required /></div>
+          </div>
+          <div class="field"><label>Price (KES, 0 = free)</label><input name="priceKes" type="number" min="0" value="0" /></div>
+          <button class="btn btn-primary" type="submit" style="width:fit-content;">Create course</button>
+          <div class="form-status" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+      <div class="data-table-wrap"><div class="spinner-row" id="courses-loading">Loading courses…</div><table class="data-table" id="courses-table" style="display:none;">
+        <thead><tr><th>Title</th><th>Slug</th><th>Level</th><th>Weeks</th><th>Published</th><th></th></tr></thead>
+        <tbody id="courses-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Enrollments -->
+    <section class="portal-panel" data-panel="enrollments">
+      <p class="muted" style="font-size:13.5px;">Update a learner's progress by their enrollment ID (visible on their profile / your records). Reaching 100% automatically issues a certificate.</p>
+      <div class="card" style="margin-bottom:20px;">
+        <form id="progress-form" class="field-row" style="align-items:flex-end;">
+          <div class="field"><label>Enrollment ID</label><input name="enrollmentId" required /></div>
+          <div class="field"><label>Progress %</label><input name="progressPct" type="number" min="0" max="100" required /></div>
+          <button class="btn btn-primary" type="submit" style="height:44px;">Update</button>
+        </form>
+        <div class="form-status" id="progress-status" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Certificates -->
+    <section class="portal-panel" data-panel="certificates">
+      <p class="muted" style="font-size:13.5px;">Revoke a certificate by its internal ID (from your enrollment records) with a reason — this is logged in the audit trail.</p>
+      <div class="card">
+        <form id="revoke-form" class="field-row" style="align-items:flex-end;">
+          <div class="field"><label>Certificate ID</label><input name="certId" required /></div>
+          <div class="field"><label>Reason</label><input name="reason" required /></div>
+          <button class="btn btn-ghost" type="submit" style="height:44px;border-color:#c22a2a;color:#c22a2a;">Revoke</button>
+        </form>
+        <div class="form-status" id="revoke-status" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Donations -->
+    <section class="portal-panel" data-panel="donations">
+      <div class="data-table-wrap"><div class="spinner-row" id="donations-loading">Loading donations…</div><table class="data-table" id="donations-table" style="display:none;">
+        <thead><tr><th>Date</th><th>Donor</th><th>Amount</th><th>Frequency</th><th>Method</th><th>Status</th><th></th></tr></thead>
+        <tbody id="donations-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Contact -->
+    <section class="portal-panel" data-panel="contact">
+      <div class="data-table-wrap"><div class="spinner-row" id="contact-loading">Loading messages…</div><table class="data-table" id="contact-table" style="display:none;">
+        <thead><tr><th>Name</th><th>Email</th><th>Subject</th><th>Message</th><th>Status</th><th></th></tr></thead>
+        <tbody id="contact-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Volunteers -->
+    <section class="portal-panel" data-panel="volunteers">
+      <div class="data-table-wrap"><div class="spinner-row" id="volunteers-loading">Loading applications…</div><table class="data-table" id="volunteers-table" style="display:none;">
+        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Skills</th><th>Status</th><th></th></tr></thead>
+        <tbody id="volunteers-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Newsletter -->
+    <section class="portal-panel" data-panel="newsletter">
+      <div class="data-table-wrap"><div class="spinner-row" id="newsletter-loading">Loading subscribers…</div><table class="data-table" id="newsletter-table" style="display:none;">
+        <thead><tr><th>Email</th><th>Subscribed</th></tr></thead>
+        <tbody id="newsletter-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Users -->
+    <section class="portal-panel" data-panel="users">
+      <div class="data-table-wrap"><div class="spinner-row" id="users-loading">Loading users…</div><table class="data-table" id="users-table" style="display:none;">
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Joined</th><th></th></tr></thead>
+        <tbody id="users-body"></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/portal-admin.js" defer></script>
+</body>
+</html>

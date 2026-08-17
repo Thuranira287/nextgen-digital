@@ -1,0 +1,320 @@
+// NextGen Digital Hub — Prisma schema
+// Postgres. Run `npx prisma migrate dev` after setting DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------
+// Auth & RBAC
+// ---------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  ADMINISTRATOR
+  FINANCE
+  TRAINER
+  VOLUNTEER
+  STUDENT
+  PARENT
+  CORPORATE_PARTNER
+  GUEST
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  emailVerifiedAt DateTime?
+  fullName        String
+  phone           String?
+  passwordHash    String? // null for accounts that only use OAuth/passkeys (future)
+  role            Role      @default(STUDENT)
+  isActive        Boolean   @default(true)
+
+  // Brute-force / account lockout
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  // Guardian linkage for minors
+  guardianId String?
+  guardian   User?   @relation("GuardianOf", fields: [guardianId], references: [id])
+  dependents User[]  @relation("GuardianOf")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  refreshTokens  RefreshToken[]
+  auditLogs      AuditLog[]
+  enrollments    Enrollment[]
+  certificates   Certificate[]
+  donations      Donation[]
+  trainerCourses Course[]       @relation("CourseTrainers")
+
+  @@index([role])
+  @@map("users")
+}
+
+// Refresh tokens are stored HASHED 
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  family     String 
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+  @@index([family])
+  @@map("refresh_tokens")
+}
+
+// Immutable, append-only audit trail. Never updated or deleted by app code.
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String 
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// LMS: courses, enrollments, certificates
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Course {
+  id            String      @id @default(uuid())
+  slug          String      @unique
+  title         String
+  description   String
+  level         CourseLevel @default(BEGINNER)
+  durationWeeks Int
+  isPublished   Boolean     @default(false)
+  priceCents    Int         @default(0) // 0 = free track
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  trainers    User[]       @relation("CourseTrainers")
+  cohorts     Cohort[]
+  enrollments Enrollment[]
+
+  @@map("courses")
+}
+
+model Cohort {
+  id        String   @id @default(uuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  label     String 
+  startDate DateTime
+  endDate   DateTime
+  capacity  Int      @default(30)
+  location  String?
+
+  enrollments Enrollment[]
+
+  @@map("cohorts")
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
+model Enrollment {
+  id          String           @id @default(uuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  cohortId    String?
+  cohort      Cohort?          @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  status      EnrollmentStatus @default(PENDING)
+  progressPct Int              @default(0)
+  enrolledAt  DateTime         @default(now())
+  completedAt DateTime?
+
+  certificate Certificate?
+
+  @@unique([userId, courseId, cohortId])
+  @@map("enrollments")
+}
+
+// Certificates carry a random, non-guessable public verification code
+model Certificate {
+  id               String     @id @default(uuid())
+  verificationCode String     @unique // e.g. NGDH-2026-XXXXXXXX, generated with crypto randomness
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentId     String     @unique
+  enrollment       Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  issuedAt         DateTime   @default(now())
+  revokedAt        DateTime?
+  revokedReason    String?
+
+  @@index([userId])
+  @@map("certificates")
+}
+
+// Donations & payments
+
+enum DonationFrequency {
+  ONE_TIME
+  MONTHLY
+}
+
+enum PaymentProvider {
+  MPESA
+  AIRTEL_MONEY
+  STRIPE
+  PAYPAL
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model Donation {
+  id                String            @id @default(uuid())
+  donorId           String?
+  donor             User?             @relation(fields: [donorId], references: [id], onDelete: SetNull)
+  donorEmail        String // captured even for guest/anonymous donations, for receipts
+  donorName         String?
+  isAnonymousPublic Boolean           @default(false)
+  amountCents       Int
+  currency          String            @default("KES")
+  frequency         DonationFrequency @default(ONE_TIME)
+  provider          PaymentProvider
+  status            PaymentStatus     @default(PENDING)
+  providerRef       String? 
+  receiptNumber     String?           @unique
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  transactions PaymentTransaction[]
+
+  @@index([status])
+  @@index([donorEmail])
+  @@map("donations")
+}
+
+// Every provider callback/webhook is recorded
+model PaymentTransaction {
+  id         String          @id @default(uuid())
+  donationId String
+  donation   Donation        @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  provider   PaymentProvider
+  status     PaymentStatus
+  rawPayload Json 
+  createdAt  DateTime        @default(now())
+
+  @@map("payment_transactions")
+}
+
+// Idempotency store for inbound webhooks
+model WebhookEvent {
+  id         String          @id @default(uuid())
+  provider   PaymentProvider
+  externalId String // provider's unique event/notification id
+  receivedAt DateTime        @default(now())
+
+  @@unique([provider, externalId])
+  @@map("webhook_events")
+}
+
+// Public-facing forms: contact, volunteer applications, newsletter
+
+enum ContactSubject {
+  ENROLLING
+  VOLUNTEERING
+  PARTNERSHIP
+  DONATING
+  MEDIA
+  OTHER
+}
+
+enum MessageStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+model ContactMessage {
+  id        String         @id @default(uuid())
+  name      String
+  email     String
+  subject   ContactSubject
+  message   String
+  status    MessageStatus  @default(NEW)
+  createdAt DateTime       @default(now())
+
+  @@index([status])
+  @@map("contact_messages")
+}
+
+enum VolunteerRole {
+  TRAINER
+  MENTOR
+  SPECIALIST
+  UNSURE
+}
+
+enum ApplicationStatus {
+  NEW
+  REVIEWING
+  ACCEPTED
+  DECLINED
+}
+
+model VolunteerApplication {
+  id           String            @id @default(uuid())
+  fullName     String
+  email        String
+  phone        String
+  role         VolunteerRole
+  skills       String
+  availability String?
+  status       ApplicationStatus @default(NEW)
+  createdAt    DateTime          @default(now())
+
+  @@index([status])
+  @@map("volunteer_applications")
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  subscribedAt   DateTime  @default(now())
+  unsubscribedAt DateTime?
+
+  @@map("newsletter_subscribers")
+}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Dashboard — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
+      <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <span class="brand-text">NextGen Digital Hub<small>Student Dashboard</small></span>
+    </a>
+    <div class="nav-actions">
+      <button class="icon-btn" data-theme-toggle aria-label="Toggle dark mode"><span data-theme-icon>☾</span></button>
+      <a class="btn btn-ghost" href="index.html">Main site</a>
+      <button class="btn btn-primary" id="logout-btn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<div class="portal-shell">
+  <div class="wrap">
+    <div class="portal-topbar">
+      <div>
+        <h1 id="welcome-heading">Welcome</h1>
+        <div class="who" id="who-line">Loading your account…</div>
+      </div>
+    </div>
+
+    <div class="portal-tabs">
+      <button class="portal-tab active" data-tab="overview">Overview</button>
+      <button class="portal-tab" data-tab="courses">Browse Courses</button>
+      <button class="portal-tab" data-tab="certificates">My Certificates</button>
+      <button class="portal-tab" data-tab="donations">My Donations</button>
+    </div>
+
+    <section class="portal-panel active" data-panel="overview">
+      <div class="stat-mini-row" id="overview-stats">
+        <div class="stat-mini"><b>—</b><span>Active enrollments</span></div>
+        <div class="stat-mini"><b>—</b><span>Completed</span></div>
+        <div class="stat-mini"><b>—</b><span>Certificates earned</span></div>
+        <div class="stat-mini"><b>—</b><span>Avg. progress</span></div>
+      </div>
+      <h3 style="font-size:16px;margin-bottom:14px;">My enrollments</h3>
+      <div class="data-table-wrap"><div class="spinner-row" id="enrollments-loading">Loading enrollments…</div><table class="data-table" id="enrollments-table" style="display:none;">
+        <thead><tr><th>Course</th><th>Status</th><th>Progress</th><th>Enrolled</th><th></th></tr></thead>
+        <tbody id="enrollments-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="portal-panel" data-panel="courses">
+      <h3 style="font-size:16px;margin-bottom:14px;">Available courses</h3>
+      <div class="data-table-wrap"><div class="spinner-row" id="courses-loading">Loading course catalogue…</div><table class="data-table" id="courses-table" style="display:none;">
+        <thead><tr><th>Course</th><th>Level</th><th>Duration</th><th>Price</th><th></th></tr></thead>
+        <tbody id="courses-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="portal-panel" data-panel="certificates">
+      <h3 style="font-size:16px;margin-bottom:14px;">My certificates</h3>
+      <div class="data-table-wrap"><div class="spinner-row" id="certs-loading">Loading certificates…</div><table class="data-table" id="certs-table" style="display:none;">
+        <thead><tr><th>Course</th><th>Verification code</th><th>Issued</th><th>Status</th><th></th></tr></thead>
+        <tbody id="certs-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="portal-panel" data-panel="donations">
+      <h3 style="font-size:16px;margin-bottom:14px;">My donations</h3>
+      <div class="data-table-wrap"><div class="spinner-row" id="donations-loading">Loading donation history…</div><table class="data-table" id="donations-table" style="display:none;">
+        <thead><tr><th>Date</th><th>Amount</th><th>Frequency</th><th>Method</th><th>Status</th></tr></thead>
+        <tbody id="donations-body"></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/portal-student.js" defer></script>
+</body>
+</html>

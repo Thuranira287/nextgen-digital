@@ -1,0 +1,57 @@
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { PaymentProvider, Role } from '@prisma/client';
+import type { Request } from 'express';
+import { Public, CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { DonationsService } from './donations.service';
+import { CreateDonationDto } from './dto/donation.dto';
+
+@Controller('donations')
+export class DonationsController {
+  constructor(private donationsService: DonationsService) {}
+
+  // Public: donors are frequently not logged in. Rate-limited to blunt
+  // automated abuse of the payment-initiation path.
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post()
+  create(@Body() dto: CreateDonationDto) {
+    return this.donationsService.create(dto, undefined);
+  }
+
+  @Get('me')
+  myDonations(@CurrentUser() user: AuthenticatedUser) {
+    return this.donationsService.myDonations(user.userId);
+  }
+
+  @Roles(Role.FINANCE, Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Get()
+  listAll(@Query('page') page?: string) {
+    return this.donationsService.listAll(page ? Number(page) : 1);
+  }
+
+  @Roles(Role.FINANCE, Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Patch(':id/reconcile')
+  reconcile(@Param('id') id: string, @CurrentUser() admin: AuthenticatedUser) {
+    return this.donationsService.markManualSucceeded(id, admin.userId);
+  }
+
+  /**
+   * Provider webhook endpoint. `req.rawBody` is populated by Nest when the
+   * app is bootstrapped with `{ rawBody: true }` (see main.ts) — required
+   * because Stripe's signature check needs the exact, unparsed bytes.
+   * Always returns 200 quickly; providers retry aggressively on non-2xx.
+   */
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('webhooks/:provider')
+  async webhook(
+    @Param('provider', new ParseEnumPipe(PaymentProvider)) provider: PaymentProvider,
+    @Req() req: Request & { rawBody?: Buffer },
+    @Headers() headers: Record<string, string | string[] | undefined>,
+  ) {
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+    return this.donationsService.handleWebhook(provider, raw, headers);
+  }
+}
