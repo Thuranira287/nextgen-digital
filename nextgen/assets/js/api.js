@@ -1,9 +1,4 @@
-/* NextGen Digital Hub — API client
-   Access tokens are kept in memory only (a module-scoped variable), never in
-   localStorage/sessionStorage — this mirrors the backend's security design:
-   the refresh token lives in an httpOnly cookie the browser handles
-   automatically, so a page reload calls /auth/refresh silently rather than
-   reading a token back out of storage an XSS bug could also read. */
+// NextGen Digital Hub — API client
 (function () {
   'use strict';
 
@@ -22,7 +17,6 @@
     });
 
     if (res.status === 401 && auth && retry) {
-      // Access token likely expired — try one silent refresh, then retry once.
       const refreshed = await tryRefresh();
       if (refreshed) return request(path, { method, body, auth, retry: false });
     }
@@ -64,8 +58,39 @@
     },
     async login({ email, password }) {
       const data = await request('/auth/login', { method: 'POST', auth: false, body: { email, password } });
+      if (data.mfaRequired) return data; 
       accessToken = data.accessToken;
       return data;
+    },
+    async completeMfaChallenge({ challengeToken, code }) {
+      const data = await request('/auth/mfa/challenge', { method: 'POST', auth: false, body: { challengeToken, code } });
+      accessToken = data.accessToken;
+      return data;
+    },
+    setAccessTokenFromOAuthRedirect() {
+      const hash = window.location.hash;
+      const match = hash.match(/accessToken=([^&]+)/);
+      if (match) {
+        accessToken = decodeURIComponent(match[1]);
+        history.replaceState(null, '', window.location.pathname);
+        return true;
+      }
+      return false;
+    },
+    googleLoginUrl() {
+      return `${BASE}/auth/google`;
+    },
+    microsoftLoginUrl() {
+      return `${BASE}/auth/microsoft`;
+    },
+    setupMfa() {
+      return request('/auth/mfa/setup', { method: 'POST' });
+    },
+    verifyMfaSetup(code) {
+      return request('/auth/mfa/setup/verify', { method: 'POST', body: { code } });
+    },
+    disableMfa(password) {
+      return request('/auth/mfa/disable', { method: 'POST', body: { password } });
     },
     async logout() {
       try {
@@ -74,7 +99,6 @@
         accessToken = null;
       }
     },
-    /** Called once on every portal page load to silently restore a session from the refresh cookie. */
     async restoreSession() {
       return tryRefresh();
     },
@@ -82,7 +106,7 @@
       return !!accessToken;
     },
 
-    // --- Public form submissions (no auth required) ---
+    // --- Public form submissions ---
     submitContact(payload) {
       return request('/contact', { method: 'POST', auth: false, body: payload });
     },
@@ -111,6 +135,12 @@
     me() {
       return request('/users/me');
     },
+    exportMyData() {
+      return request('/users/me/export');
+    },
+    deleteMyAccount() {
+      return request('/users/me', { method: 'DELETE' });
+    },
     myEnrollments() {
       return request('/enrollments/me');
     },
@@ -125,6 +155,13 @@
     },
     myDonations() {
       return request('/donations/me');
+    },
+    // --- Blog ---
+    listBlogPosts(category) {
+      return request(`/blog${category ? `?category=${encodeURIComponent(category)}` : ''}`, { auth: false });
+    },
+    getBlogPost(slug) {
+      return request(`/blog/${encodeURIComponent(slug)}`, { auth: false });
     },
 
     // --- Authenticated: admin / staff ---
@@ -152,6 +189,12 @@
     revokeCertificate(id, reason) {
       return request(`/certificates/${id}/revoke`, { method: 'PATCH', body: { reason } });
     },
+    listPendingCertificates() {
+      return request('/certificates/pending');
+    },
+    approveCertificate(id, signatoryName, signatoryTitle) {
+      return request(`/certificates/${id}/approve`, { method: 'PATCH', body: { signatoryName, signatoryTitle } });
+    },
     listContactMessages(status) {
       return request(`/contact${status ? `?status=${status}` : ''}`);
     },
@@ -166,6 +209,36 @@
     },
     listNewsletterSubscribers() {
       return request('/newsletter');
+    },
+    analyticsOverview() {
+      return request('/analytics/overview');
+    },
+    donationTrend() {
+      return request('/analytics/donations/trend');
+    },
+    getSettings() {
+      return request('/settings', { auth: false });
+    },
+    setSetting(key, value) {
+      return request(`/settings/${key}`, { method: 'PUT', body: { value } });
+    },
+    previewNewsletterDigest() {
+      return request('/newsletter/digest/preview');
+    },
+    sendNewsletterDigest() {
+      return request('/newsletter/digest/send', { method: 'POST' });
+    },
+    listAllBlogPosts() {
+      return request('/blog/admin/all');
+    },
+    createBlogPost(payload) {
+      return request('/blog', { method: 'POST', body: payload });
+    },
+    updateBlogPost(id, payload) {
+      return request(`/blog/${id}`, { method: 'PATCH', body: payload });
+    },
+    triggerBlogSync() {
+      return request('/blog/sync', { method: 'POST' });
     },
     reconcileDonation(id) {
       return request(`/donations/${id}/reconcile`, { method: 'PATCH' });

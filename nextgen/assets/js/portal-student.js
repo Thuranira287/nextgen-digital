@@ -50,6 +50,100 @@
     loadCourses();
     loadCertificates();
     loadDonations();
+    wireAccountPanel();
+  }
+
+  function wireAccountPanel() {
+    const startBtn = document.getElementById('mfa-start-btn');
+    const setupFlow = document.getElementById('mfa-setup-flow');
+    const statusOff = document.getElementById('mfa-status-off');
+    const statusOn = document.getElementById('mfa-status-on');
+    const recoveryBox = document.getElementById('mfa-recovery-codes');
+    const statusMsg = document.getElementById('mfa-status-msg');
+
+    window.NGDH_API.me().then((me) => {
+      if (me.mfaEnabled) {
+        statusOff.style.display = 'none';
+        statusOn.style.display = 'block';
+      }
+    });
+
+    startBtn.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      try {
+        const { otpauthUrl, qrCodeDataUrl } = await window.NGDH_API.setupMfa();
+        document.getElementById('mfa-qr').src = qrCodeDataUrl;
+        document.getElementById('mfa-qr').alt = otpauthUrl;
+        statusOff.style.display = 'none';
+        setupFlow.style.display = 'block';
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        statusMsg.className = 'form-status show err';
+        startBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('mfa-verify-btn').addEventListener('click', async () => {
+      const code = document.getElementById('mfa-verify-code').value.trim();
+      try {
+        const result = await window.NGDH_API.verifyMfaSetup(code);
+        setupFlow.style.display = 'none';
+        recoveryBox.style.display = 'block';
+        document.getElementById('mfa-recovery-list').textContent = result.recoveryCodes.join('\n');
+        statusMsg.textContent = 'Two-factor authentication is now enabled.';
+        statusMsg.className = 'form-status show ok';
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        statusMsg.className = 'form-status show err';
+      }
+    });
+
+    document.getElementById('mfa-disable-btn').addEventListener('click', async () => {
+      const password = document.getElementById('mfa-disable-password').value;
+      if (!password) return;
+      if (!confirm('Disable two-factor authentication on your account?')) return;
+      try {
+        await window.NGDH_API.disableMfa(password);
+        statusOn.style.display = 'none';
+        statusOff.style.display = 'block';
+        statusMsg.textContent = 'Two-factor authentication disabled.';
+        statusMsg.className = 'form-status show ok';
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        statusMsg.className = 'form-status show err';
+      }
+    });
+
+    document.getElementById('export-data-btn').addEventListener('click', async () => {
+      const msg = document.getElementById('account-status-msg');
+      try {
+        const data = await window.NGDH_API.exportMyData();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'my-nextgen-digital-hub-data.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = 'form-status show err';
+      }
+    });
+
+    document.getElementById('delete-account-btn').addEventListener('click', async () => {
+      if (!confirm('Delete your account permanently? This cannot be undone.')) return;
+      if (!confirm('Are you absolutely sure? You will be logged out immediately.')) return;
+      const msg = document.getElementById('account-status-msg');
+      try {
+        await window.NGDH_API.deleteMyAccount();
+        await window.NGDH_API.logout();
+        window.location.href = 'index.html';
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = 'form-status show err';
+      }
+    });
   }
 
   async function loadEnrollments() {
@@ -166,8 +260,8 @@
             <td>${escapeHtml(c.enrollment.course.title)}</td>
             <td><code>${escapeHtml(c.verificationCode)}</code></td>
             <td>${fmtDate(c.issuedAt)}</td>
-            <td>${c.revokedAt ? statusPill('FAILED') : statusPill('SUCCEEDED')}</td>
-            <td><a class="btn btn-ghost btn-xs" href="verify.html?code=${encodeURIComponent(c.verificationCode)}" target="_blank">Verify</a></td>
+            <td>${c.revokedAt ? statusPill('FAILED') : c.status === 'ISSUED' ? statusPill('SUCCEEDED') : statusPill('PENDING')}</td>
+            <td>${c.status === 'ISSUED' ? `<a class="btn btn-ghost btn-xs" href="verify.html?code=${encodeURIComponent(c.verificationCode)}" target="_blank">Verify</a>` : '<span class="muted" style="font-size:12px;">Awaiting official sign-off</span>'}</td>
           </tr>`,
         )
         .join('');

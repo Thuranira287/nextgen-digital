@@ -14,7 +14,7 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     prisma = {
-      user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+      user: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
       refreshToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     };
     audit = { record: jest.fn() };
@@ -118,6 +118,8 @@ describe('AuthService', () => {
 
       const result = await service.login({ email: 'user@example.com', password: 'CorrectPassword123' }, {});
 
+      if ('mfaRequired' in result) throw new Error('Test setup error: unexpected MFA challenge');
+
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { failedLoginCount: 0, lockedUntil: null } }),
@@ -125,8 +127,60 @@ describe('AuthService', () => {
     });
   });
 
-  describe('refresh token rotation', () => {
-    it('revokes the entire token family when a revoked (reused) token is presented — theft detection', async () => {
+  describe('loginOrRegisterOAuth', () => {
+    it('creates a brand-new, already-verified account for a first-time OAuth sign-in', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'u1', isActive: true, ...data }));
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      const result = await service.loginOrRegisterOAuth(
+        { provider: 'google', providerId: 'g-123', email: 'New@Example.com', fullName: 'New User' },
+        {},
+      );
+
+      expect(result.accessToken).toBe('signed.jwt.token');
+      const createCall = prisma.user.create.mock.calls[0][0].data;
+      expect(createCall.email).toBe('new@example.com'); // normalized to lowercase
+      expect(createCall.googleId).toBe('g-123');
+      expect(createCall.emailVerifiedAt).toBeInstanceOf(Date); // provider already verified it
+      expect(createCall.passwordHash).toBeUndefined(); // OAuth-only account, no password
+    });
+
+    it('links the OAuth identity to an existing password-based account with the same email, rather than duplicating it', async () => {
+      prisma.user.findFirst.mockResolvedValue(null); // no user with this googleId yet
+      prisma.user.findUnique.mockResolvedValue({ id: 'existing-1', email: 'user@example.com', isActive: true, role: 'STUDENT' });
+      prisma.user.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'existing-1', email: 'user@example.com', isActive: true, role: 'STUDENT', ...data }));
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      await service.loginOrRegisterOAuth({ provider: 'google', providerId: 'g-456', email: 'user@example.com', fullName: 'User' }, {});
+
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'existing-1' }, data: { googleId: 'g-456' } }),
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled(); // no duplicate account
+    });
+
+    it('logs in directly when this OAuth identity has been seen before', async () => {
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', email: 'user@example.com', isActive: true, role: 'STUDENT' });
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      const result = await service.loginOrRegisterOAuth({ provider: 'microsoft', providerId: 'm-789', email: 'user@example.com', fullName: 'User' }, {});
+
+      expect(result.accessToken).toBe('signed.jwt.token');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses OAuth login for a deactivated account', async () => {
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', email: 'user@example.com', isActive: false, role: 'STUDENT' });
+      await expect(
+        service.loginOrRegisterOAuth({ provider: 'google', providerId: 'g-1', email: 'user@example.com', fullName: 'User' }, {}),
+      ).rejects.toThrow(/deactivated/);
+    });
+  });
+
+  describe('refresh token rotation', () => {    it('revokes the entire token family when a revoked (reused) token is presented — theft detection', async () => {
       prisma.refreshToken.findUnique.mockResolvedValue({
         id: 't1', userId: 'u1', family: 'fam-1', revokedAt: new Date(), expiresAt: new Date(Date.now() + 1000),
       });

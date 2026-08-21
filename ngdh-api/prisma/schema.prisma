@@ -1,6 +1,4 @@
 // NextGen Digital Hub — Prisma schema
-// Postgres. Run `npx prisma migrate dev` after setting DATABASE_URL.
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,9 +8,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---------------------------------------------------------------
 // Auth & RBAC
-// ---------------------------------------------------------------
 
 enum Role {
   SUPER_ADMIN
@@ -27,69 +23,79 @@ enum Role {
 }
 
 model User {
-  id              String    @id @default(uuid())
-  email           String    @unique
-  emailVerifiedAt DateTime?
-  fullName        String
-  phone           String?
-  passwordHash    String? // null for accounts that only use OAuth/passkeys (future)
-  role            Role      @default(STUDENT)
-  isActive        Boolean   @default(true)
+  id                String    @id @default(uuid())
+  email             String    @unique
+  emailVerifiedAt   DateTime?
+  fullName          String
+  phone             String?
+  passwordHash      String? 
+  role              Role      @default(STUDENT)
+  isActive          Boolean   @default(true)
 
   // Brute-force / account lockout
-  failedLoginCount Int       @default(0)
-  lockedUntil      DateTime?
+  failedLoginCount  Int       @default(0)
+  lockedUntil       DateTime?
+
+  // MFA (TOTP)
+  mfaEnabled            Boolean   @default(false)
+  mfaSecretEncrypted    String?
+  mfaRecoveryCodesHashed Json?   
+
+  // OAuth linkage (Google / Microsoft)
+  googleId          String?   @unique
+  microsoftId       String?   @unique
 
   // Guardian linkage for minors
-  guardianId String?
-  guardian   User?   @relation("GuardianOf", fields: [guardianId], references: [id])
-  dependents User[]  @relation("GuardianOf")
+  guardianId        String?
+  guardian          User?     @relation("GuardianOf", fields: [guardianId], references: [id])
+  dependents        User[]    @relation("GuardianOf")
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  refreshTokens  RefreshToken[]
-  auditLogs      AuditLog[]
-  enrollments    Enrollment[]
-  certificates   Certificate[]
-  donations      Donation[]
-  trainerCourses Course[]       @relation("CourseTrainers")
+  refreshTokens     RefreshToken[]
+  auditLogs         AuditLog[]
+  enrollments       Enrollment[]
+  certificates      Certificate[]
+  certificateApprovals Certificate[] @relation("CertificateApprovals")
+  donations         Donation[]
+  trainerCourses    Course[]       @relation("CourseTrainers")
 
   @@index([role])
   @@map("users")
 }
 
-// Refresh tokens are stored HASHED 
+// Refresh tokens
 model RefreshToken {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String    @unique
-  family     String 
-  createdAt  DateTime  @default(now())
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  replacedBy String?
-  ip         String?
-  userAgent  String?
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique
+  family        String 
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  replacedBy    String?
+  ip            String?
+  userAgent     String?
 
   @@index([userId])
   @@index([family])
   @@map("refresh_tokens")
 }
 
-// Immutable, append-only audit trail. Never updated or deleted by app code.
+// Immutable, append-only audit trail.
 model AuditLog {
-  id         String   @id @default(uuid())
-  userId     String?
-  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  action     String 
-  entityType String?
-  entityId   String?
-  metadata   Json?
-  ip         String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String 
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
 
   @@index([userId])
   @@index([action])
@@ -106,33 +112,33 @@ enum CourseLevel {
 }
 
 model Course {
-  id            String      @id @default(uuid())
-  slug          String      @unique
-  title         String
-  description   String
-  level         CourseLevel @default(BEGINNER)
+  id           String       @id @default(uuid())
+  slug         String       @unique
+  title        String
+  description  String
+  level        CourseLevel  @default(BEGINNER)
   durationWeeks Int
-  isPublished   Boolean     @default(false)
-  priceCents    Int         @default(0) // 0 = free track
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  isPublished  Boolean      @default(false)
+  priceCents   Int          @default(0) // 0 = free track
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
-  trainers    User[]       @relation("CourseTrainers")
-  cohorts     Cohort[]
-  enrollments Enrollment[]
+  trainers     User[]       @relation("CourseTrainers")
+  cohorts      Cohort[]
+  enrollments  Enrollment[]
 
   @@map("courses")
 }
 
 model Cohort {
-  id        String   @id @default(uuid())
-  courseId  String
-  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  label     String 
-  startDate DateTime
-  endDate   DateTime
-  capacity  Int      @default(30)
-  location  String?
+  id         String       @id @default(uuid())
+  courseId   String
+  course     Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  label      String // e.g. "Cohort 12 — Sep 2026"
+  startDate  DateTime
+  endDate    DateTime
+  capacity   Int          @default(30)
+  location   String?
 
   enrollments Enrollment[]
 
@@ -147,37 +153,55 @@ enum EnrollmentStatus {
 }
 
 model Enrollment {
-  id          String           @id @default(uuid())
-  userId      String
-  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseId    String
-  course      Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  cohortId    String?
-  cohort      Cohort?          @relation(fields: [cohortId], references: [id], onDelete: SetNull)
-  status      EnrollmentStatus @default(PENDING)
-  progressPct Int              @default(0)
-  enrolledAt  DateTime         @default(now())
-  completedAt DateTime?
+  id           String           @id @default(uuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  cohortId     String?
+  cohort       Cohort?          @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  status       EnrollmentStatus @default(PENDING)
+  progressPct  Int              @default(0)
+  enrolledAt   DateTime         @default(now())
+  completedAt  DateTime?
 
-  certificate Certificate?
+  certificate  Certificate?
 
   @@unique([userId, courseId, cohortId])
   @@map("enrollments")
 }
 
-// Certificates carry a random, non-guessable public verification code
+// Certificates
+enum CertificateStatus {
+  PENDING_APPROVAL
+  ISSUED
+  REVOKED
+}
+
 model Certificate {
-  id               String     @id @default(uuid())
-  verificationCode String     @unique // e.g. NGDH-2026-XXXXXXXX, generated with crypto randomness
+  id               String            @id @default(uuid())
+  verificationCode String            @unique // e.g. NGDH-2026-XXXXXXXX, generated with crypto randomness
   userId           String
-  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  enrollmentId     String     @unique
-  enrollment       Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  issuedAt         DateTime   @default(now())
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentId     String            @unique
+  enrollment       Enrollment        @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  status           CertificateStatus @default(PENDING_APPROVAL)
+  issuedAt         DateTime          @default(now())
+
+  // Official sign-off:
+  approvedAt       DateTime?
+  approvedByUserId String?
+  approvedBy       User?             @relation("CertificateApprovals", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  signatoryName    String?
+  signatoryTitle   String?
+  signature        String? 
+  signatureAlgorithm String?         @default("Ed25519")
+
   revokedAt        DateTime?
-  revokedReason    String?
+  revokedReason     String?
 
   @@index([userId])
+  @@index([status])
   @@map("certificates")
 }
 
@@ -204,55 +228,55 @@ enum PaymentStatus {
 }
 
 model Donation {
-  id                String            @id @default(uuid())
-  donorId           String?
-  donor             User?             @relation(fields: [donorId], references: [id], onDelete: SetNull)
-  donorEmail        String // captured even for guest/anonymous donations, for receipts
-  donorName         String?
-  isAnonymousPublic Boolean           @default(false)
-  amountCents       Int
-  currency          String            @default("KES")
-  frequency         DonationFrequency @default(ONE_TIME)
-  provider          PaymentProvider
-  status            PaymentStatus     @default(PENDING)
-  providerRef       String? 
-  receiptNumber     String?           @unique
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  id            String            @id @default(uuid())
+  donorId       String?
+  donor         User?             @relation(fields: [donorId], references: [id], onDelete: SetNull)
+  donorEmail    String 
+  donorName     String?
+  isAnonymousPublic Boolean       @default(false)
+  amountCents   Int
+  currency      String            @default("KES")
+  frequency     DonationFrequency @default(ONE_TIME)
+  provider      PaymentProvider
+  status        PaymentStatus     @default(PENDING)
+  providerRef   String? 
+  receiptNumber String?           @unique
+  idempotencyKey String?          @unique // client-supplied, prevents duplicate charges on retry
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
 
-  transactions PaymentTransaction[]
+  transactions  PaymentTransaction[]
 
   @@index([status])
   @@index([donorEmail])
   @@map("donations")
 }
 
-// Every provider callback/webhook is recorded
+// Every provider callback/webhook 
 model PaymentTransaction {
-  id         String          @id @default(uuid())
-  donationId String
-  donation   Donation        @relation(fields: [donationId], references: [id], onDelete: Cascade)
-  provider   PaymentProvider
-  status     PaymentStatus
-  rawPayload Json 
-  createdAt  DateTime        @default(now())
+  id           String        @id @default(uuid())
+  donationId   String
+  donation     Donation      @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  provider     PaymentProvider
+  status       PaymentStatus
+  rawPayload   Json 
+  createdAt    DateTime      @default(now())
 
   @@map("payment_transactions")
 }
 
-// Idempotency store for inbound webhooks
+// Idempotency
 model WebhookEvent {
-  id         String          @id @default(uuid())
-  provider   PaymentProvider
-  externalId String // provider's unique event/notification id
-  receivedAt DateTime        @default(now())
+  id          String   @id @default(uuid())
+  provider    PaymentProvider
+  externalId  String // provider's unique event/notification id
+  receivedAt  DateTime @default(now())
 
   @@unique([provider, externalId])
   @@map("webhook_events")
 }
 
-// Public-facing forms: contact, volunteer applications, newsletter
-
+// Public-facing forms:
 enum ContactSubject {
   ENROLLING
   VOLUNTEERING
@@ -311,10 +335,58 @@ model VolunteerApplication {
 }
 
 model NewsletterSubscriber {
-  id             String    @id @default(uuid())
-  email          String    @unique
-  subscribedAt   DateTime  @default(now())
+  id            String    @id @default(uuid())
+  email         String    @unique
+  subscribedAt  DateTime  @default(now())
   unsubscribedAt DateTime?
 
   @@map("newsletter_subscribers")
+}
+
+// Blog:
+enum BlogSource {
+  NGDH
+  EXTERNAL
+}
+
+model BlogPost {
+  id             String     @id @default(uuid())
+  slug           String     @unique
+  title          String
+  excerpt        String
+  contentHtml    String? 
+  coverImageUrl  String?
+  category       String?
+  source         BlogSource @default(NGDH)
+  externalUrl    String? // set when source = EXTERNAL; the canonical link on the origin site
+  externalSourceName String? // e.g. "TechBlog AI"
+  authorName     String     @default("NextGen Digital Hub Team")
+  isPublished    Boolean    @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([source])
+  @@index([isPublished, publishedAt])
+  @@map("blog_posts")
+}
+
+model NewsletterDigest {
+  id             String   @id @default(uuid())
+  sentAt         DateTime @default(now())
+  postCount      Int
+  recipientCount Int
+  postIdsJson    Json 
+
+  @@map("newsletter_digests")
+}
+
+// System settings:
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
 }

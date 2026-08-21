@@ -1,10 +1,3 @@
--- Mirrors prisma/schema.prisma exactly. This file exists only so the schema
--- can be validated against a real PostgreSQL instance in this sandbox, where
--- `npx prisma migrate dev` cannot run (no access to binaries.prisma.sh).
--- In any normal environment, ignore this file and use:
---   npx prisma migrate dev --name init
--- which generates and applies the equivalent migration automatically.
-
 CREATE TYPE "Role" AS ENUM ('SUPER_ADMIN','ADMINISTRATOR','FINANCE','TRAINER','VOLUNTEER','STUDENT','PARENT','CORPORATE_PARTNER','GUEST');
 CREATE TYPE "CourseLevel" AS ENUM ('BEGINNER','INTERMEDIATE','ADVANCED');
 CREATE TYPE "EnrollmentStatus" AS ENUM ('PENDING','ACTIVE','COMPLETED','WITHDRAWN');

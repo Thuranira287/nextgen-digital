@@ -14,6 +14,11 @@ export interface WebhookResult {
   rawPayload: unknown;
 }
 
+export interface RefundResult {
+  providerRefundId: string;
+  status: 'SUCCEEDED' | 'PENDING';
+}
+
 /**
  * Every payment provider integration implements this contract. This keeps
  * DonationsService and the webhook controller provider-agnostic: adding a
@@ -22,7 +27,7 @@ export interface WebhookResult {
 export interface PaymentProviderStrategy {
   readonly name: string;
 
-  /** Kick off a charge (STK push, PaymentIntent, redirect URL, etc). */
+  /** Kick off a charge (STK push, PaymentIntent, redirect URL, subscription, etc). */
   initiate(donation: Donation, meta: { msisdn?: string }): Promise<InitiateResult>;
 
   /**
@@ -31,4 +36,13 @@ export interface PaymentProviderStrategy {
    * signature is invalid — callers must never process an unverified payload.
    */
   verifyAndParseWebhook(rawBody: Buffer | string, headers: Record<string, string | string[] | undefined>): Promise<WebhookResult>;
+
+  /**
+   * Reverses a completed charge. Optional: not every provider supports a
+   * fully automated refund (M-Pesa/Airtel B2C reversal requires elevated
+   * API permissions most integrations don't have by default) — those
+   * providers should throw a clear, actionable error rather than silently
+   * no-op, so an admin knows to process it manually instead.
+   */
+  refund?(donation: Donation, amountCents: number): Promise<RefundResult>;
 }

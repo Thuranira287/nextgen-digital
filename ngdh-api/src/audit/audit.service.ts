@@ -17,12 +17,6 @@ export class AuditService {
 
   constructor(private prisma: PrismaService) {}
 
-  /**
-   * Records a security/activity event. Never throws into the caller's
-   * request flow — a failed audit write is logged but must not break the
-   * underlying action (e.g. don't fail a login because logging hiccupped),
-   * though in a stricter compliance posture this could be made blocking.
-   */
   async record(entry: AuditEntry): Promise<void> {
     try {
       await this.prisma.auditLog.create({

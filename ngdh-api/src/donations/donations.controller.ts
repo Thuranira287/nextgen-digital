@@ -12,12 +12,14 @@ export class DonationsController {
   constructor(private donationsService: DonationsService) {}
 
   // Public: donors are frequently not logged in. Rate-limited to blunt
-  // automated abuse of the payment-initiation path.
+  // automated abuse of the payment-initiation path. An Idempotency-Key
+  // header is honored if the client sends one, so a retried request (or a
+  // doubly-clicked "Donate" button) never creates a second charge.
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post()
-  create(@Body() dto: CreateDonationDto) {
-    return this.donationsService.create(dto, undefined);
+  create(@Body() dto: CreateDonationDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.donationsService.create(dto, undefined, idempotencyKey);
   }
 
   @Get('me')
@@ -35,6 +37,12 @@ export class DonationsController {
   @Patch(':id/reconcile')
   reconcile(@Param('id') id: string, @CurrentUser() admin: AuthenticatedUser) {
     return this.donationsService.markManualSucceeded(id, admin.userId);
+  }
+
+  @Roles(Role.FINANCE, Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Patch(':id/refund')
+  refund(@Param('id') id: string, @Body('amountCents') amountCents: number | undefined, @CurrentUser() admin: AuthenticatedUser) {
+    return this.donationsService.refund(id, amountCents, admin.userId);
   }
 
   /**

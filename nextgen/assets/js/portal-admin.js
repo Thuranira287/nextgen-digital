@@ -54,8 +54,7 @@
       });
     });
 
-    // Hide role management entirely for non-super-admins — the API would
-    // reject it anyway, but there's no reason to show a control that will fail.
+    // Hide role management 
     if (me.role !== 'SUPER_ADMIN') {
       document.querySelector('[data-tab="users"]')?.remove();
     }
@@ -63,12 +62,78 @@
     wireCourseForm();
     wireProgressForm();
     wireRevokeForm();
+    wireBlogForm();
+    wireDigestButtons();
+    wireSettingsForm();
+    loadAnalytics();
     loadCourses();
+    loadPendingCertificates();
     loadDonations();
     loadContact();
     loadVolunteers();
     loadNewsletter();
+    loadBlogPosts();
     if (me.role === 'SUPER_ADMIN') loadUsers();
+  }
+
+  // ---------- Analytics ----------
+  async function loadAnalytics() {
+    try {
+      const overview = await window.NGDH_API.analyticsOverview();
+      const allStats = document.querySelectorAll('.stat-mini-row .stat-mini b');
+      allStats[0].textContent = overview.users.total;
+      allStats[1].textContent = overview.users.newLast30Days;
+      allStats[2].textContent = overview.enrollments.byStatus.ACTIVE || 0;
+      allStats[3].textContent = overview.certificates.totalIssued;
+      allStats[4].textContent = overview.donations.totalSucceeded;
+      allStats[5].textContent = fmtKes(overview.donations.totalAmountCents);
+      document.getElementById('analytics-roles').textContent = Object.entries(overview.users.byRole)
+        .map(([role, count]) => `${role}: ${count}`)
+        .join(' · ') || '—';
+    } catch (err) {
+      console.error('Failed to load analytics overview', err);
+    }
+
+    const loading = document.getElementById('trend-loading');
+    const table = document.getElementById('trend-table');
+    const body = document.getElementById('trend-body');
+    try {
+      const trend = await window.NGDH_API.donationTrend();
+      loading.style.display = 'none';
+      if (!trend.length) {
+        loading.insertAdjacentHTML('afterend', '<div class="empty-state">No donation activity in the last 12 months yet.</div>');
+        return;
+      }
+      table.style.display = '';
+      body.innerHTML = trend.map((t) => `<tr><td>${t.month}</td><td>${fmtKes(t.amountCents)}</td></tr>`).join('');
+    } catch (err) {
+      loading.textContent = 'Could not load donation trend: ' + err.message;
+    }
+  }
+
+  // ---------- Settings ----------
+  function wireSettingsForm() {
+    window.NGDH_API.getSettings().then((settings) => {
+      document.getElementById('setting-maintenance').checked = !!settings.maintenanceMode;
+      document.getElementById('setting-registrations').checked = !!settings.registrationsOpen;
+      document.getElementById('setting-donations').checked = !!settings.donationsEnabled;
+    });
+
+    document.getElementById('settings-save-btn').addEventListener('click', async () => {
+      const statusEl = document.getElementById('settings-status');
+      try {
+        await Promise.all([
+          window.NGDH_API.setSetting('maintenanceMode', document.getElementById('setting-maintenance').checked),
+          window.NGDH_API.setSetting('registrationsOpen', document.getElementById('setting-registrations').checked),
+          window.NGDH_API.setSetting('donationsEnabled', document.getElementById('setting-donations').checked),
+        ]);
+        statusEl.textContent = 'Settings saved.';
+        statusEl.className = 'form-status show ok';
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = 'form-status show err';
+      }
+    });
   }
 
   // ---------- Courses ----------
@@ -365,6 +430,174 @@
     } catch (err) {
       loading.textContent = 'Could not load subscribers: ' + err.message;
     }
+  }
+
+  // ---------- Certificates (pending approval / sign-off) ----------
+  async function loadPendingCertificates() {
+    const loading = document.getElementById('pending-certs-loading');
+    const table = document.getElementById('pending-certs-table');
+    const body = document.getElementById('pending-certs-body');
+    try {
+      const pending = await window.NGDH_API.listPendingCertificates();
+      loading.style.display = 'none';
+      if (!pending.length) {
+        if (!table.parentElement.querySelector('.empty-state')) {
+          table.insertAdjacentHTML('beforebegin', '<div class="empty-state">Nothing awaiting sign-off right now.</div>');
+        }
+        return;
+      }
+      table.style.display = '';
+      body.innerHTML = pending
+        .map(
+          (c) => `<tr>
+            <td>${escapeHtml(c.user.fullName)}<br><span class="muted" style="font-size:11.5px;">${escapeHtml(c.user.email)}</span></td>
+            <td>${escapeHtml(c.enrollment.course.title)}</td>
+            <td><code>${escapeHtml(c.verificationCode)}</code></td>
+            <td>${fmtDate(c.issuedAt)}</td>
+            <td><button class="btn btn-primary btn-xs" data-approve="${c.id}">Approve &amp; Sign</button></td>
+          </tr>`,
+        )
+        .join('');
+      body.querySelectorAll('[data-approve]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const signatoryName = prompt("Your name (as it should appear on the certificate)?");
+          if (!signatoryName) return;
+          const signatoryTitle = prompt('Your title (e.g. "Programme Director")?');
+          if (!signatoryTitle) return;
+          btn.disabled = true;
+          btn.textContent = 'Signing…';
+          try {
+            await window.NGDH_API.approveCertificate(btn.getAttribute('data-approve'), signatoryName, signatoryTitle);
+            loadPendingCertificates();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.textContent = 'Approve & Sign';
+          }
+        });
+      });
+    } catch (err) {
+      loading.textContent = 'Could not load pending certificates: ' + err.message;
+    }
+  }
+
+  // ---------- Blog ----------
+  function wireBlogForm() {
+    const form = document.getElementById('blog-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(form).entries());
+      const statusEl = form.querySelector('.form-status');
+      try {
+        await window.NGDH_API.createBlogPost({
+          title: fd.title,
+          slug: fd.slug,
+          excerpt: fd.excerpt,
+          contentHtml: fd.contentHtml,
+          category: fd.category || undefined,
+          coverImageUrl: fd.coverImageUrl || undefined,
+        });
+        statusEl.textContent = 'Saved as a draft — publish it in the table below.';
+        statusEl.className = 'form-status show ok';
+        form.reset();
+        loadBlogPosts();
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = 'form-status show err';
+      }
+    });
+
+    document.getElementById('sync-blog-btn').addEventListener('click', async () => {
+      const statusEl = document.getElementById('sync-status');
+      statusEl.innerHTML = '<div class="spinner-row" style="padding:0;">Syncing from TechBlog AI…</div>';
+      try {
+        const result = await window.NGDH_API.triggerBlogSync();
+        statusEl.innerHTML = `<p style="margin:0;font-size:13px;color:#1a8f4e;">Done — ${result.created} new, ${result.updated} updated, ${result.skipped} unchanged.</p>`;
+        loadBlogPosts();
+      } catch (err) {
+        statusEl.innerHTML = `<p style="margin:0;font-size:13px;color:#c22a2a;">${escapeHtml(err.message)}</p>`;
+      }
+    });
+  }
+
+  async function loadBlogPosts() {
+    const loading = document.getElementById('blog-loading');
+    const table = document.getElementById('blog-table');
+    const body = document.getElementById('blog-body');
+    try {
+      const posts = await window.NGDH_API.listAllBlogPosts();
+      loading.style.display = 'none';
+      if (!posts.length) {
+        if (!table.parentElement.querySelector('.empty-state')) {
+          table.insertAdjacentHTML('beforebegin', '<div class="empty-state">No posts yet.</div>');
+        }
+        return;
+      }
+      table.style.display = '';
+      body.innerHTML = posts
+        .map(
+          (p) => `<tr>
+            <td>${escapeHtml(p.title)}</td>
+            <td>${p.source === 'EXTERNAL' ? statusPill('NEW') : statusPill('SUCCEEDED')} <span class="muted" style="font-size:11px;">${escapeHtml(p.source)}</span></td>
+            <td>${escapeHtml(p.category || '—')}</td>
+            <td>${p.isPublished ? statusPill('SUCCEEDED') : statusPill('PENDING')}</td>
+            <td>${p.source === 'NGDH' ? `<button class="btn btn-xs ${p.isPublished ? 'btn-ghost' : 'btn-primary'}" data-toggle-post="${p.id}" data-published="${p.isPublished}">${p.isPublished ? 'Unpublish' : 'Publish'}</button>` : ''}</td>
+          </tr>`,
+        )
+        .join('');
+      body.querySelectorAll('[data-toggle-post]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const isPublished = btn.getAttribute('data-published') === 'true';
+          btn.disabled = true;
+          try {
+            await window.NGDH_API.updateBlogPost(btn.getAttribute('data-toggle-post'), { isPublished: !isPublished });
+            loadBlogPosts();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (err) {
+      loading.textContent = 'Could not load posts: ' + err.message;
+    }
+  }
+
+  // ---------- Newsletter digest ----------
+  function wireDigestButtons() {
+    document.getElementById('preview-digest-btn').addEventListener('click', async () => {
+      const statusEl = document.getElementById('digest-status');
+      const previewEl = document.getElementById('digest-preview');
+      try {
+        const result = await window.NGDH_API.previewNewsletterDigest();
+        if (!result) {
+          statusEl.innerHTML = '<p style="margin:0;font-size:13px;">No new posts since the last digest — nothing to preview.</p>';
+          previewEl.style.display = 'none';
+          return;
+        }
+        previewEl.innerHTML = result.html;
+        previewEl.style.display = 'block';
+        statusEl.textContent = '';
+      } catch (err) {
+        statusEl.innerHTML = `<p style="margin:0;font-size:13px;color:#c22a2a;">${escapeHtml(err.message)}</p>`;
+      }
+    });
+
+    document.getElementById('send-digest-btn').addEventListener('click', async () => {
+      if (!confirm('Send the newsletter digest to every active subscriber now?')) return;
+      const statusEl = document.getElementById('digest-status');
+      statusEl.innerHTML = '<div class="spinner-row" style="padding:0;">Sending…</div>';
+      try {
+        const result = await window.NGDH_API.sendNewsletterDigest();
+        if (!result.sent) {
+          statusEl.innerHTML = `<p style="margin:0;font-size:13px;">${escapeHtml(result.reason)}</p>`;
+        } else {
+          statusEl.innerHTML = `<p style="margin:0;font-size:13px;color:#1a8f4e;">Sent to ${result.recipientCount} subscriber(s) with ${result.postCount} post(s).</p>`;
+        }
+      } catch (err) {
+        statusEl.innerHTML = `<p style="margin:0;font-size:13px;color:#c22a2a;">${escapeHtml(err.message)}</p>`;
+      }
+    });
   }
 
   // ---------- Users (super admin only) ----------

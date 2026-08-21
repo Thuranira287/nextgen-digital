@@ -108,8 +108,20 @@ export class MpesaProvider implements PaymentProviderStrategy {
     };
   }
 
-  private timestamp(): string {
-    const d = new Date();
+  /**
+   * M-Pesa reversals (B2C Transaction Reversal) require a separate API
+   * product and elevated Daraja permissions most integrations don't have
+   * by default — attempting to fake automated success here would be worse
+   * than admitting it needs a human. Admins reverse via the Safaricom
+   * Business portal and mark the donation reconciled manually.
+   */
+  async refund(): Promise<never> {
+    throw new Error(
+      'Automated M-Pesa refunds require Daraja B2C Transaction Reversal access, which most integrations don\'t have by default. Process this reversal manually via the Safaricom Business portal, then mark it in your records.',
+    );
+  }
+
+  private timestamp(): string {    const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   }

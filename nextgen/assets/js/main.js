@@ -89,11 +89,7 @@
       });
     });
 
-    /* ---------- Form handler ----------
-       Forms tagged with data-form-type are wired to the real NextGen Digital
-       Hub API (see assets/js/api.js + assets/js/config.js). Any other form
-       with data-handle but no recognized type falls back to a generic fetch
-       against its `action` attribute. */
+    /* ---------- Form handler ----------*/
     document.querySelectorAll("form[data-handle]").forEach((form) => {
       const statusEl = form.querySelector(".form-status");
       const formType = form.getAttribute("data-form-type");
@@ -212,5 +208,29 @@
 
     /* ---------- Year stamp ---------- */
     document.querySelectorAll("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
+
+    /* ---------- Cookie consent ----------
+       Essential cookies (theme preference, the auth session) always work —
+       this banner only gates optional analytics. No analytics script is
+       loaded on this site by default; this hook is here so one can be added
+       later without silently skipping consent. */
+    const banner = document.getElementById("cookie-banner");
+    if (banner) {
+      const stored = localStorage.getItem("ngdh-cookie-consent");
+      if (!stored) {
+        banner.classList.add("show");
+      } else if (stored === "all") {
+        window.NGDH_ANALYTICS_CONSENTED = true;
+      }
+      document.getElementById("cookie-accept")?.addEventListener("click", () => {
+        localStorage.setItem("ngdh-cookie-consent", "all");
+        window.NGDH_ANALYTICS_CONSENTED = true;
+        banner.classList.remove("show");
+      });
+      document.getElementById("cookie-essential-only")?.addEventListener("click", () => {
+        localStorage.setItem("ngdh-cookie-consent", "essential");
+        banner.classList.remove("show");
+      });
+    }
   });
 })();

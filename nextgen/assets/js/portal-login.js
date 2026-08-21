@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  let pendingChallengeToken = null;
+
   document.addEventListener('DOMContentLoaded', () => {
     // Tab switching
     document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
@@ -12,11 +14,20 @@
       });
     });
 
+    document.getElementById('google-login-btn').href = window.NGDH_API.googleLoginUrl();
+    document.getElementById('microsoft-login-btn').href = window.NGDH_API.microsoftLoginUrl();
+
     function showStatus(form, ok, msg) {
       const el = form.querySelector('.form-status');
       if (!el) return;
       el.textContent = msg;
       el.className = 'form-status show ' + (ok ? 'ok' : 'err');
+    }
+
+    function showForm(name) {
+      document.querySelectorAll('.auth-form').forEach((f) => f.classList.remove('active'));
+      document.getElementById(name + '-form').classList.add('active');
+      document.querySelectorAll('.auth-tab').forEach((t) => t.classList.remove('active'));
     }
 
     async function redirectByRole() {
@@ -28,6 +39,10 @@
         window.location.href = 'portal-student.html';
       }
     }
+    if (window.NGDH_API.setAccessTokenFromOAuthRedirect()) {
+      redirectByRole();
+      return;
+    }
 
     const loginForm = document.getElementById('login-form');
     loginForm.addEventListener('submit', async (e) => {
@@ -36,17 +51,46 @@
       btn.disabled = true;
       btn.textContent = 'Logging in…';
       try {
-        await window.NGDH_API.login({
+        const result = await window.NGDH_API.login({
           email: loginForm.email.value,
           password: loginForm.password.value,
         });
+        if (result && result.mfaRequired) {
+          pendingChallengeToken = result.challengeToken;
+          showForm('mfa');
+          document.getElementById('mfa-code').focus();
+          return;
+        }
         showStatus(loginForm, true, 'Success — redirecting…');
         await redirectByRole();
       } catch (err) {
         showStatus(loginForm, false, err.message || 'Login failed');
+      } finally {
         btn.disabled = false;
         btn.textContent = 'Log in';
       }
+    });
+
+    const mfaForm = document.getElementById('mfa-form');
+    mfaForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = mfaForm.querySelector('[type="submit"]');
+      btn.disabled = true;
+      btn.textContent = 'Verifying…';
+      try {
+        await window.NGDH_API.completeMfaChallenge({ challengeToken: pendingChallengeToken, code: mfaForm.code.value });
+        showStatus(mfaForm, true, 'Success — redirecting…');
+        await redirectByRole();
+      } catch (err) {
+        showStatus(mfaForm, false, err.message || 'Incorrect code');
+        btn.disabled = false;
+        btn.textContent = 'Verify';
+      }
+    });
+    document.getElementById('mfa-back-btn').addEventListener('click', () => {
+      pendingChallengeToken = null;
+      showForm('login');
+      document.querySelector('[data-auth-tab="login"]').classList.add('active');
     });
 
     const registerForm = document.getElementById('register-form');

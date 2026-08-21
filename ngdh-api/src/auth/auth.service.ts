@@ -119,9 +119,59 @@ export class AuthService {
       data: { failedLoginCount: 0, lockedUntil: null },
     });
 
+    if (user.mfaEnabled) {
+      // Password was correct, but the account requires a second factor —
+      // issue a short-lived challenge token instead of real session tokens.
+      // Nothing that grants access to data is handed out until the TOTP
+      // code (or a recovery code) is verified via /auth/mfa/challenge.
+      const challengeToken = await this.jwt.signAsync(
+        { sub: user.id, type: 'mfa_challenge' },
+        { secret: this.config.getOrThrow('JWT_ACCESS_SECRET'), expiresIn: '5m' },
+      );
+      await this.audit.record({ userId: user.id, action: 'auth.login.mfa_challenge_issued', ip: meta.ip, userAgent: meta.userAgent });
+      return { mfaRequired: true as const, challengeToken };
+    }
+
     await this.audit.record({
       userId: user.id,
       action: 'auth.login.success',
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return this.issueTokenPair(user.id, user.email, user.role, meta);
+  }
+
+  /**
+   * Completes a login that required MFA: verifies the short-lived challenge
+   * token (proves the password step already succeeded) and the TOTP/
+   * recovery code, then issues real session tokens exactly like a normal
+   * login would.
+   */
+  async completeMfaChallenge(challengeToken: string, code: string, verifyChallenge: (userId: string, code: string) => Promise<{ ok: boolean; usedRecoveryCode: boolean }>, meta: RequestMeta) {
+    let payload: { sub: string; type: string };
+    try {
+      payload = await this.jwt.verifyAsync(challengeToken, { secret: this.config.getOrThrow('JWT_ACCESS_SECRET') });
+    } catch {
+      throw new UnauthorizedException('This MFA challenge has expired — please log in again');
+    }
+    if (payload.type !== 'mfa_challenge') {
+      throw new UnauthorizedException('Invalid challenge token');
+    }
+
+    const result = await verifyChallenge(payload.sub, code);
+    if (!result.ok) {
+      await this.audit.record({ userId: payload.sub, action: 'auth.mfa.challenge_failed', ip: meta.ip, userAgent: meta.userAgent });
+      throw new UnauthorizedException('Incorrect code');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || !user.isActive) throw new UnauthorizedException('Account unavailable');
+
+    await this.audit.record({
+      userId: user.id,
+      action: 'auth.login.success',
+      metadata: { viaRecoveryCode: result.usedRecoveryCode },
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
@@ -204,8 +254,52 @@ export class AuthService {
     }
   }
 
-  private async issueTokenPair(
-    userId: string,
+  /**
+   * Handles both Google and Microsoft sign-in. Three cases: (1) this OAuth
+   * identity has signed in before — log them in directly; (2) the email
+   * already has a password-based account — link the OAuth identity to it
+   * rather than creating a confusing duplicate account; (3) brand new —
+   * create an account with no password (OAuth-only login) and an
+   * already-verified email, since the provider has already confirmed it.
+   */
+  async loginOrRegisterOAuth(
+    profile: { provider: 'google' | 'microsoft'; providerId: string; email: string; fullName: string },
+    meta: RequestMeta,
+  ) {
+    const idField = profile.provider === 'google' ? 'googleId' : 'microsoftId';
+    const email = profile.email.toLowerCase();
+
+    let user = await this.prisma.user.findFirst({ where: { [idField]: profile.providerId } });
+
+    if (!user) {
+      const existingByEmail = await this.prisma.user.findUnique({ where: { email } });
+      if (existingByEmail) {
+        user = await this.prisma.user.update({
+          where: { id: existingByEmail.id },
+          data: { [idField]: profile.providerId },
+        });
+        await this.audit.record({ userId: user.id, action: `auth.oauth.linked.${profile.provider}`, ip: meta.ip, userAgent: meta.userAgent });
+      } else {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            fullName: profile.fullName,
+            emailVerifiedAt: new Date(), // the OAuth provider already verified this email
+            role: 'STUDENT',
+            [idField]: profile.providerId,
+          },
+        });
+        await this.audit.record({ userId: user.id, action: `auth.oauth.registered.${profile.provider}`, ip: meta.ip, userAgent: meta.userAgent });
+      }
+    }
+
+    if (!user.isActive) throw new ForbiddenException('This account has been deactivated');
+
+    await this.audit.record({ userId: user.id, action: 'auth.login.success', metadata: { via: profile.provider }, ip: meta.ip, userAgent: meta.userAgent });
+    return this.issueTokenPair(user.id, user.email, user.role, meta);
+  }
+
+  private async issueTokenPair(    userId: string,
     email: string,
     role: string,
     meta: RequestMeta,

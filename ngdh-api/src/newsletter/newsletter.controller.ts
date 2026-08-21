@@ -31,4 +31,16 @@ export class NewsletterController {
   list() {
     return this.newsletterService.list();
   }
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Get('digest/preview')
+  previewDigest() {
+    return this.newsletterService.buildDigest();
+  }
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Post('digest/send')
+  sendDigest() {
+    return this.newsletterService.sendDigestToAllSubscribers();
+  }
 }

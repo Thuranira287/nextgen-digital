@@ -39,6 +39,7 @@
       <button class="portal-tab" data-tab="courses">Browse Courses</button>
       <button class="portal-tab" data-tab="certificates">My Certificates</button>
       <button class="portal-tab" data-tab="donations">My Donations</button>
+      <button class="portal-tab" data-tab="account">Account &amp; Security</button>
     </div>
 
     <section class="portal-panel active" data-panel="overview">
@@ -77,6 +78,48 @@
         <thead><tr><th>Date</th><th>Amount</th><th>Frequency</th><th>Method</th><th>Status</th></tr></thead>
         <tbody id="donations-body"></tbody>
       </table></div>
+    </section>
+
+    <section class="portal-panel" data-panel="account">
+      <div class="card" style="margin-bottom:20px;max-width:520px;">
+        <h3 style="font-size:15px;margin-bottom:6px;">Two-factor authentication</h3>
+        <p class="muted" style="font-size:13px;margin:0 0 16px;">Add an authenticator app (Google Authenticator, Authy, 1Password, etc.) as a second sign-in factor.</p>
+        <div id="mfa-status-off">
+          <button class="btn btn-primary btn-xs" id="mfa-start-btn">Enable two-factor authentication</button>
+        </div>
+        <div id="mfa-setup-flow" style="display:none;">
+          <div class="qr-box" style="margin-bottom:16px;">
+            <img id="mfa-qr" alt="Scan with your authenticator app" />
+            <p style="margin:0;font-size:13px;">Scan this QR code with your authenticator app, then enter the 6-digit code it shows.</p>
+          </div>
+          <div class="field-row" style="align-items:flex-end;max-width:320px;">
+            <div class="field"><label>Code</label><input id="mfa-verify-code" inputmode="numeric" maxlength="6" /></div>
+            <button class="btn btn-primary" id="mfa-verify-btn" style="height:44px;">Confirm</button>
+          </div>
+        </div>
+        <div id="mfa-recovery-codes" style="display:none;margin-top:16px;">
+          <div class="form-note">Save these recovery codes somewhere safe — each works once if you lose access to your authenticator app. They won't be shown again.</div>
+          <pre id="mfa-recovery-list" style="background:var(--bg);padding:14px;border-radius:8px;font-size:13px;margin-top:10px;"></pre>
+        </div>
+        <div id="mfa-status-on" style="display:none;">
+          <p style="font-size:13.5px;color:#1a8f4e;margin:0 0 12px;">✓ Two-factor authentication is enabled.</p>
+          <div class="field-row" style="align-items:flex-end;max-width:320px;">
+            <div class="field"><label>Password (to disable)</label><input id="mfa-disable-password" type="password" /></div>
+            <button class="btn btn-ghost" id="mfa-disable-btn" style="height:44px;border-color:#c22a2a;color:#c22a2a;">Disable</button>
+          </div>
+        </div>
+        <div class="form-status" id="mfa-status-msg" role="status" aria-live="polite" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card" style="max-width:520px;">
+        <h3 style="font-size:15px;margin-bottom:6px;">Your data</h3>
+        <p class="muted" style="font-size:13px;margin:0 0 16px;">Download everything associated with your account, or close it permanently.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-xs" id="export-data-btn">Download my data (JSON)</button>
+          <button class="btn btn-ghost btn-xs" id="delete-account-btn" style="border-color:#c22a2a;color:#c22a2a;">Delete my account</button>
+        </div>
+        <div class="form-status" id="account-status-msg" role="status" aria-live="polite" style="margin-top:12px;"></div>
+      </div>
     </section>
   </div>
 </div>

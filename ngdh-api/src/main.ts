@@ -9,13 +9,12 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    // Populates req.rawBody, needed for Stripe webhook signature verification.
     rawBody: true,
   });
 
   const config = app.get(ConfigService);
 
-  // --- Security headers: CSP, HSTS, no-sniff, frame-deny, etc. ---
+  // --- Security headers: ---
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -35,15 +34,15 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
-  // --- CORS: explicit allowlist only, credentials required for the refresh cookie ---
+  // --- CORS: ---
   const origins = (config.get<string>('CORS_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   app.enableCors({
     origin: origins.length ? origins : false,
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
-  // --- Global input validation: strips unknown fields, rejects extras, transforms types ---
+  // --- Global input validation: ---
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -54,11 +53,10 @@ async function bootstrap() {
   );
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-  app.set('trust proxy', 1); // required for correct req.ip behind a load balancer/CDN
+  app.set('trust proxy', 1); 
 
-  const port = config.get<number>('PORT') ?? 3000;
+  const port = config.get<number>('PORT') ?? 4000;
   await app.listen(port);
-  // eslint-disable-next-line no-console
   console.log(`NGDH API listening on port ${port}`);
 }
 

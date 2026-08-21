@@ -1,6 +1,11 @@
 import { IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { DonationFrequency, PaymentProvider } from '@prisma/client';
 
+export enum DonationCurrency {
+  KES = 'KES',
+  USD = 'USD',
+}
+
 export class CreateDonationDto {
   @IsEmail()
   @MaxLength(254)
@@ -14,9 +19,13 @@ export class CreateDonationDto {
   // Amount is captured in the smallest currency unit (cents) to avoid
   // floating-point rounding errors anywhere in the money path.
   @IsInt()
-  @Min(100) // KES 1.00 minimum
-  @Max(500_000_00) // sanity ceiling — KES 500,000
+  @Min(100) // smallest unit minimum — KES 1.00 or USD 1.00
+  @Max(500_000_00) // sanity ceiling
   amountCents!: number;
+
+  @IsOptional()
+  @IsEnum(DonationCurrency)
+  currency?: DonationCurrency;
 
   @IsEnum(DonationFrequency)
   frequency!: DonationFrequency;

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -12,6 +12,16 @@ export class UsersController {
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.usersService.findById(user.userId);
+  }
+
+  @Get('me/export')
+  exportMyData(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.exportMyData(user.userId);
+  }
+
+  @Delete('me')
+  deleteMyAccount(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.deleteMyAccount(user.userId);
   }
 
   @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)

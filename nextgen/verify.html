@@ -110,16 +110,25 @@
   function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function render(result, code) {
     const el = document.getElementById('verify-result');
+    if (result.status === 'PENDING_APPROVAL') {
+      el.innerHTML = '<div class="card" style="border-color:#a06c00;"><span class="pill pill-warn" style="margin-bottom:10px;display:inline-block;">Pending official sign-off</span><p style="margin:0;">This certificate exists for <strong>' + escapeHtml(result.recipientName) + '</strong> (' + escapeHtml(result.courseTitle) + ') but has not yet been signed off by an authorized official, so it cannot be confirmed as valid yet.</p></div>';
+      return;
+    }
     if (!result.valid) {
-      el.innerHTML = '<div class="card" style="border-color:#c22a2a;"><span class="pill pill-danger" style="margin-bottom:10px;display:inline-block;">Not valid</span><p style="margin:0;">We could not verify a certificate with code <strong>' + escapeHtml(code) + '</strong>. Double-check the code and try again.</p></div>';
+      const reason = result.status === 'REVOKED' ? 'This certificate has been revoked.' :
+        (result.status === 'ISSUED' && result.signatureValid === false) ? "This certificate's digital signature does not match its recorded details — it may have been tampered with. Please contact us.":
+        'We could not verify a certificate with code ' + escapeHtml(code) + '. Double-check the code and try again.';
+      el.innerHTML = '<div class="card" style="border-color:#c22a2a;"><span class="pill pill-danger" style="margin-bottom:10px;display:inline-block;">Not valid</span><p style="margin:0;">' + reason + '</p></div>';
       return;
     }
     el.innerHTML = '<div class="card" style="border-color:#1a8f4e;">' +
-      '<span class="pill pill-success" style="margin-bottom:14px;display:inline-block;">Verified</span>' +
+      '<span class="pill pill-success" style="margin-bottom:14px;display:inline-block;">Verified &amp; digitally signed</span>' +
       '<table class="simple-table">' +
       '<tr><th>Recipient</th><td>' + escapeHtml(result.recipientName) + '</td></tr>' +
       '<tr><th>Course</th><td>' + escapeHtml(result.courseTitle) + '</td></tr>' +
       '<tr><th>Issued</th><td>' + new Date(result.issuedAt).toLocaleDateString() + '</td></tr>' +
+      '<tr><th>Signed off by</th><td>' + escapeHtml(result.signatoryName) + ', ' + escapeHtml(result.signatoryTitle) + '</td></tr>' +
+      '<tr><th>Signature</th><td>Ed25519 — cryptographically verified against tampering</td></tr>' +
       '</table></div>';
   }
   async function runVerify(code) {
@@ -198,6 +207,13 @@
   </div>
 </footer>
 
+<div class="cookie-banner" id="cookie-banner" role="dialog" aria-label="Cookie preferences">
+  <p>We use essential cookies to run this site, and optional analytics cookies to understand how it's used. See our <a href="cookies.html" style="color:var(--navy-600);font-weight:600;">Cookie Policy</a>.</p>
+  <div class="row">
+    <button class="btn btn-primary btn-xs" id="cookie-accept">Accept all</button>
+    <button class="btn btn-ghost btn-xs" id="cookie-essential-only">Essential only</button>
+  </div>
+</div>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/main.js" defer></script>

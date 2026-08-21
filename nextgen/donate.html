@@ -122,8 +122,12 @@
       <h2>Choose how to give</h2>
     </div>
     <div class="card reveal">
-      <div class="form-note" style="margin-bottom:22px;">
-        This form submits straight to the NextGen Digital Hub API. Card and PayPal payments are live once you set your Stripe/PayPal keys in the backend's <code>.env</code>. M-Pesa/Airtel STK push is live once you set your Daraja/Airtel merchant credentials — until then, choosing those (or "Bank transfer / other") records your donation as pending and our team follows up with payment details and a receipt.
+      <div class="pay-methods" style="margin-bottom:24px;justify-content:flex-start;">
+        <span class="pay-chip">🔒 PCI-compliant</span>
+        <span class="pay-chip">M-Pesa STK Push</span>
+        <span class="pay-chip">Airtel Money</span>
+        <span class="pay-chip">Visa / Mastercard</span>
+        <span class="pay-chip">PayPal</span>
       </div>
       <form class="form-grid" data-handle data-form-type="donation">
         <div class="field-row">
@@ -142,14 +146,14 @@
         <div class="field-row">
           <div class="field"><label for="d-provider">How would you like to pay?</label>
             <select id="d-provider" name="provider" onchange="document.getElementById('d-msisdn-field').style.display = (this.value==='MPESA'||this.value==='AIRTEL_MONEY') ? 'block' : 'none';">
-              <option value="MANUAL">Bank transfer / other (we'll follow up)</option>
-              <option value="MPESA">M-Pesa STK Push</option>
+              <option value="MPESA">M-Pesa</option>
               <option value="AIRTEL_MONEY">Airtel Money</option>
-              <option value="STRIPE">Card (Stripe)</option>
+              <option value="STRIPE">Card (Visa / Mastercard)</option>
               <option value="PAYPAL">PayPal</option>
+              <option value="MANUAL">Bank transfer</option>
             </select>
           </div>
-          <div class="field" id="d-msisdn-field" style="display:none;"><label for="d-msisdn">Phone number (for STK push)</label><input id="d-msisdn" name="msisdn" type="tel" placeholder="2547XXXXXXXX" /></div>
+          <div class="field" id="d-msisdn-field" style="display:block;"><label for="d-msisdn">Phone number (for STK push)</label><input id="d-msisdn" name="msisdn" type="tel" placeholder="2547XXXXXXXX" /></div>
         </div>
         <label class="checkbox-row"><input type="checkbox" name="anonymous" /> Keep my donation anonymous in public reporting</label>
         <button class="btn btn-primary btn-lg" type="submit">Donate</button>
@@ -219,6 +223,13 @@
   </div>
 </footer>
 
+<div class="cookie-banner" id="cookie-banner" role="dialog" aria-label="Cookie preferences">
+  <p>We use essential cookies to run this site, and optional analytics cookies to understand how it's used. See our <a href="cookies.html" style="color:var(--navy-600);font-weight:600;">Cookie Policy</a>.</p>
+  <div class="row">
+    <button class="btn btn-primary btn-xs" id="cookie-accept">Accept all</button>
+    <button class="btn btn-ghost btn-xs" id="cookie-essential-only">Essential only</button>
+  </div>
+</div>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/main.js" defer></script>

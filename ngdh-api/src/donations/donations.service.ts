@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PaymentProvider } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -7,7 +7,9 @@ import { CreateDonationDto } from './dto/donation.dto';
 import { PaymentProviderStrategy } from './providers/payment-provider.interface';
 import { ManualProvider } from './providers/manual.provider';
 import { MpesaProvider } from './providers/mpesa.provider';
+import { AirtelMoneyProvider } from './providers/airtel-money.provider';
 import { StripeProvider } from './providers/stripe.provider';
+import { PayPalProvider } from './providers/paypal.provider';
 
 @Injectable()
 export class DonationsService {
@@ -19,20 +21,34 @@ export class DonationsService {
     private audit: AuditService,
     manual: ManualProvider,
     mpesa: MpesaProvider,
+    airtel: AirtelMoneyProvider,
     stripe: StripeProvider,
+    paypal: PayPalProvider,
   ) {
-    // PayPal intentionally omitted from v1 — same pattern as Stripe/M-Pesa
-    // to add later; routing to it currently falls back to "not configured".
     this.providers = {
       MANUAL: manual,
       MPESA: mpesa,
+      AIRTEL_MONEY: airtel,
       STRIPE: stripe,
-      AIRTEL_MONEY: mpesa, // Airtel Money uses a near-identical STK flow; swap for a dedicated provider when integrating for real
-      PAYPAL: manual,
+      PAYPAL: paypal,
     };
   }
 
-  async create(dto: CreateDonationDto, donorId: string | undefined) {
+  /**
+   * Creates a donation and initiates the charge with the chosen provider.
+   * `idempotencyKey`, when supplied, prevents a network retry or a
+   * doubly-clicked "Donate" button from creating a second charge for the
+   * same donor action — a client generates one UUID per donation attempt
+   * and resends the same key on retry.
+   */
+  async create(dto: CreateDonationDto, donorId: string | undefined, idempotencyKey: string | undefined) {
+    if (idempotencyKey) {
+      const existing = await this.prisma.donation.findFirst({ where: { idempotencyKey } });
+      if (existing) {
+        return { donationId: existing.id, replayed: true, status: existing.status };
+      }
+    }
+
     const donation = await this.prisma.donation.create({
       data: {
         donorId,
@@ -40,9 +56,11 @@ export class DonationsService {
         donorName: dto.donorName,
         isAnonymousPublic: dto.isAnonymousPublic ?? false,
         amountCents: dto.amountCents,
+        currency: dto.currency ?? 'KES',
         frequency: dto.frequency,
         provider: dto.provider,
         status: 'PENDING',
+        idempotencyKey,
       },
     });
 
@@ -61,9 +79,19 @@ export class DonationsService {
       });
       return { donationId: donation.id, ...result };
     } catch (err) {
+      // Log the real provider error server-side for debugging, but never
+      // surface raw gateway error text (which can include account details,
+      // internal codes, or stack traces) directly to the donor.
       this.logger.error(`Failed to initiate donation ${donation.id}`, err as Error);
       await this.prisma.donation.update({ where: { id: donation.id }, data: { status: 'FAILED' } });
-      throw new BadRequestException((err as Error).message);
+      await this.audit.record({
+        userId: donorId,
+        action: 'donation.initiate_failed',
+        entityType: 'Donation',
+        entityId: donation.id,
+        metadata: { provider: dto.provider, error: (err as Error).message },
+      });
+      throw new BadRequestException('We could not start this payment. Please try again or choose a different payment method.');
     }
   }
 
@@ -102,7 +130,7 @@ export class DonationsService {
       data: { donationId: donation.id, provider: providerName, status: result.status, rawPayload: result.rawPayload as any },
     });
 
-    const receiptNumber = result.status === 'SUCCEEDED' ? this.generateReceiptNumber() : undefined;
+    const receiptNumber = result.status === 'SUCCEEDED' && !donation.receiptNumber ? this.generateReceiptNumber() : undefined;
     await this.prisma.donation.update({
       where: { id: donation.id },
       data: { status: result.status, ...(receiptNumber ? { receiptNumber } : {}) },
@@ -136,6 +164,9 @@ export class DonationsService {
   async markManualSucceeded(donationId: string, actingAdminId: string) {
     const donation = await this.prisma.donation.findUnique({ where: { id: donationId } });
     if (!donation) throw new NotFoundException('Donation not found');
+    if (donation.status === 'SUCCEEDED') {
+      throw new ConflictException('This donation is already marked as received');
+    }
     const receiptNumber = this.generateReceiptNumber();
     const updated = await this.prisma.donation.update({
       where: { id: donationId },
@@ -148,6 +179,47 @@ export class DonationsService {
       entityId: donationId,
     });
     return updated;
+  }
+
+  /**
+   * Refunds a succeeded donation, in full or in part. Delegates to the
+   * provider — Stripe and PayPal support this automatically; M-Pesa and
+   * Airtel Money throw a clear, actionable error explaining the manual
+   * process instead, since their automated reversal APIs require elevated
+   * permissions most integrations don't have.
+   */
+  async refund(donationId: string, amountCents: number | undefined, actingAdminId: string) {
+    const donation = await this.prisma.donation.findUnique({ where: { id: donationId } });
+    if (!donation) throw new NotFoundException('Donation not found');
+    if (donation.status !== 'SUCCEEDED') {
+      throw new ConflictException('Only a succeeded donation can be refunded');
+    }
+
+    const strategy = this.providers[donation.provider as PaymentProvider];
+    if (!strategy.refund) {
+      throw new BadRequestException(`${donation.provider} does not support automated refunds through this API.`);
+    }
+
+    const refundAmount = amountCents ?? donation.amountCents;
+    if (refundAmount > donation.amountCents) {
+      throw new BadRequestException('Refund amount cannot exceed the original donation amount');
+    }
+
+    const result = await strategy.refund(donation, refundAmount);
+
+    await this.prisma.donation.update({
+      where: { id: donationId },
+      data: { status: refundAmount === donation.amountCents ? 'REFUNDED' : donation.status },
+    });
+    await this.audit.record({
+      userId: actingAdminId,
+      action: 'donation.refunded',
+      entityType: 'Donation',
+      entityId: donationId,
+      metadata: { amountCents: refundAmount, providerRefundId: result.providerRefundId },
+    });
+
+    return result;
   }
 
   private generateReceiptNumber(): string {

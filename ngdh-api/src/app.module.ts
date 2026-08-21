@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditModule } from './audit/audit.module';
@@ -13,6 +14,9 @@ import { DonationsModule } from './donations/donations.module';
 import { ContactModule } from './contact/contact.module';
 import { VolunteersModule } from './volunteers/volunteers.module';
 import { NewsletterModule } from './newsletter/newsletter.module';
+import { BlogModule } from './blog/blog.module';
+import { SettingsModule } from './settings/settings.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -21,8 +25,6 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      // Fails fast on boot if a required variable is missing, rather than
-      // surfacing a confusing error deep in a request later.
       validate: (env) => {
         const required = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'];
         const missing = required.filter((key) => !env[key]);
@@ -35,9 +37,10 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
-        limit: 100, // sane global default; sensitive routes set tighter @Throttle() overrides
+        limit: 100, 
       },
     ]),
+    ScheduleModule.forRoot(), 
     PrismaModule,
     AuditModule,
     AuthModule,
@@ -49,9 +52,11 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
     ContactModule,
     VolunteersModule,
     NewsletterModule,
+    BlogModule,
+    SettingsModule,
+    AnalyticsModule,
   ],
   providers: [
-    // Order matters: global rate limiting, then auth, then RBAC.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

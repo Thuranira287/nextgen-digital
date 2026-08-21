@@ -3,25 +3,25 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>How to Spot a Phishing Message Before It's Too Late — NextGen Digital Hub Blog</title>
-<meta name="description" content="Practical warning signs of phishing messages and what to do instead, from the NextGen Digital Hub cybersecurity team." />
-<link rel="canonical" href="https://nextgendigitalhub.org/blog-post.html" />
+<title>Article — NextGen Digital Hub Blog</title>
+<meta name="description" content="Read an article from the NextGen Digital Hub blog." />
+<link rel="canonical" href="https://nextgendigitalhub.org/post.html" />
 <meta name="theme-color" content="#0a1a3c" />
 <meta name="robots" content="index, follow, max-image-preview:large" />
 
 <!-- Open Graph -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="NextGen Digital Hub" />
-<meta property="og:title" content="How to Spot a Phishing Message Before It's Too Late — NextGen Digital Hub Blog" />
-<meta property="og:description" content="Practical warning signs of phishing messages and what to do instead, from the NextGen Digital Hub cybersecurity team." />
-<meta property="og:url" content="https://nextgendigitalhub.org/blog-post.html" />
+<meta property="og:title" content="Article — NextGen Digital Hub Blog" />
+<meta property="og:description" content="Read an article from the NextGen Digital Hub blog." />
+<meta property="og:url" content="https://nextgendigitalhub.org/post.html" />
 <meta property="og:image" content="https://nextgendigitalhub.org/assets/img/icon-512.png" />
 <meta property="og:locale" content="en_KE" />
 
 <!-- X Card -->
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="How to Spot a Phishing Message Before It's Too Late — NextGen Digital Hub Blog" />
-<meta name="twitter:description" content="Practical warning signs of phishing messages and what to do instead, from the NextGen Digital Hub cybersecurity team." />
+<meta name="twitter:title" content="Article — NextGen Digital Hub Blog" />
+<meta name="twitter:description" content="Read an article from the NextGen Digital Hub blog." />
 <meta name="twitter:image" content="https://nextgendigitalhub.org/assets/img/icon-512.png" />
 
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/css/style.css" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to Spot a Phishing Message Before It's Too Late", "datePublished": "2026-07-14", "author": {"@type": "Organization", "name": "NextGen Digital Hub"}, "publisher": {"@type": "Organization", "name": "NextGen Digital Hub", "logo": {"@type": "ImageObject", "url": "https://nextgendigitalhub.org/assets/img/logo.png"}}}</script>
+
 
 </head>
 <body>
@@ -85,24 +85,42 @@
 
 <article class="section" style="padding-top:56px;">
   <div class="wrap-narrow">
-    <div class="breadcrumb"><a href="index.html">Home</a> / <a href="blog.html">Blog</a> / Article</div>
-    <span class="eyebrow">Cybersecurity</span>
-    <h1 style="margin-top:14px;">How to Spot a Phishing Message Before It's Too Late</h1>
-    <div class="muted" style="font-size:13.5px;margin-bottom:32px;">By NextGen Digital Hub Team · Jul 14, 2026 · 5 min read</div>
-    <p>Phishing messages are one of the most common ways young people in Kenya lose money or personal data online. They usually arrive as an SMS, WhatsApp message, or email that looks urgent, official, and just convincing enough to make you click.</p>
-    <h3>The warning signs</h3>
-    <ul>
-      <li>Unexpected urgency — "your account will be closed in 24 hours"</li>
-      <li>A link that doesn't quite match the real organization's website</li>
-      <li>Requests for your PIN, password, or one-time code</li>
-      <li>Offers that feel too good to be true — prizes, refunds, or free data bundles</li>
-    </ul>
-    <h3>What to do instead</h3>
-    <p>Never enter your PIN or password after clicking a link from a message. Go directly to the official app or website instead, and verify through a known customer service number if you're unsure. If you've already shared details, change your password immediately and contact your bank or provider.</p>
-    <p>This is exactly the kind of practical skill we cover in our Cybersecurity Training track — if you'd like to go deeper, explore the course below.</p>
-    <a class="btn btn-primary" href="programs.html#cybersecurity">Explore Cybersecurity Training</a>
+    <div class="breadcrumb"><a href="index.html">Home</a> / <a href="blog.html">Blog</a> / <span id="post-crumb">Article</span></div>
+    <div id="post-loading" class="spinner-row">Loading article…</div>
+    <div id="post-body" style="display:none;">
+      <span class="eyebrow" id="post-category">Article</span>
+      <h1 id="post-title" style="margin-top:14px;"></h1>
+      <div class="muted" id="post-meta" style="font-size:13.5px;margin-bottom:32px;"></div>
+      <div id="post-content"></div>
+    </div>
+    <div id="post-notfound" class="empty-state" style="display:none;">This article couldn't be found. <a href="blog.html">Back to the blog</a>.</div>
   </div>
 </article>
+<script>
+(function () {
+  function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  document.addEventListener('DOMContentLoaded', async function () {
+    const params = new URLSearchParams(window.location.search);
+    const slug = params.get('slug');
+    const loading = document.getElementById('post-loading');
+    if (!slug) { loading.style.display = 'none'; document.getElementById('post-notfound').style.display = 'block'; return; }
+    try {
+      const post = await window.NGDH_API.getBlogPost(slug);
+      loading.style.display = 'none';
+      document.title = post.title + ' — NextGen Digital Hub Blog';
+      document.getElementById('post-crumb').textContent = post.title;
+      document.getElementById('post-category').textContent = post.category || 'Article';
+      document.getElementById('post-title').textContent = post.title;
+      document.getElementById('post-meta').textContent = 'By ' + (post.authorName || 'NextGen Digital Hub Team') + (post.publishedAt ? (' · ' + new Date(post.publishedAt).toLocaleDateString()) : '');
+      document.getElementById('post-content').innerHTML = post.contentHtml || ('<p>' + escapeHtml(post.excerpt) + '</p>');
+      document.getElementById('post-body').style.display = 'block';
+    } catch (err) {
+      loading.style.display = 'none';
+      document.getElementById('post-notfound').style.display = 'block';
+    }
+  });
+})();
+</script>
 
 </main>
 
@@ -154,6 +172,13 @@
   </div>
 </footer>
 
+<div class="cookie-banner" id="cookie-banner" role="dialog" aria-label="Cookie preferences">
+  <p>We use essential cookies to run this site, and optional analytics cookies to understand how it's used. See our <a href="cookies.html" style="color:var(--navy-600);font-weight:600;">Cookie Policy</a>.</p>
+  <div class="row">
+    <button class="btn btn-primary btn-xs" id="cookie-accept">Accept all</button>
+    <button class="btn btn-ghost btn-xs" id="cookie-essential-only">Essential only</button>
+  </div>
+</div>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/main.js" defer></script>
