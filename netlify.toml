@@ -1,2 +1,3 @@
 [build]
-publish = "Nextgen-web/nextgen"
+base = "Nextgen-web/nextgen"
+publish = "."

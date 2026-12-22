@@ -51,6 +51,12 @@ Thumbs.db
 *.tmp
 *.temp
 
+# ------------------------------------------------------------
+# Local build and helper sources
+# ------------------------------------------------------------
+**/scripts/
+**/_source/
+
 # Documentation: publish only the repository-level README
 *.md
 !/README.md

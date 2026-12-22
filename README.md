@@ -32,11 +32,16 @@ Copy `.env.example` to `.env`, then generate and configure the required secrets:
 - `CERT_SIGNING_PRIVATE_KEY`
 - `CERT_SIGNING_PUBLIC_KEY`
 
-The API includes generators for encryption and signing secrets:
+Generate the encryption key:
 
 ```powershell
-npx ts-node scripts/generate-encryption-key.ts
-npx ts-node scripts/generate-signing-keys.ts
+node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))'
+```
+
+Generate the Ed25519 certificate key pair:
+
+```powershell
+node -e 'const { generateKeyPairSync } = require("node:crypto"); const { privateKey, publicKey } = generateKeyPairSync("ed25519"); console.log("CERT_SIGNING_PRIVATE_KEY=" + JSON.stringify(privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, "\\n"))); console.log("CERT_SIGNING_PUBLIC_KEY=" + JSON.stringify(publicKey.export({ type: "spki", format: "pem" }).replace(/\n/g, "\\n")))'
 ```
 
 Set `CORS_ORIGINS=http://localhost:5500` for local website development.
