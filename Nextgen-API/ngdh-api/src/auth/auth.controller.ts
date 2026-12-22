@@ -142,7 +142,7 @@ export class AuthController {
     res.cookie(cookieName, token, {
       httpOnly: true, // inaccessible to JS — mitigates XSS token theft
       secure, // HTTPS only in production
-      sameSite: 'lax', // CSRF mitigation for a token cookie used only by this API
+      sameSite: secure ? 'none' : 'lax',
       domain: this.config.get('COOKIE_DOMAIN'),
       expires: expiresAt,
       path: '/auth', // only sent to auth endpoints, minimizing exposure

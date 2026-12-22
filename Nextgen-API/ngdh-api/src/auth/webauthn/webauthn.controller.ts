@@ -53,7 +53,7 @@ export class WebAuthnController {
     res.cookie(cookieName, result.refreshToken, {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite: secure ? 'none' : 'lax',
       domain: this.config.get('COOKIE_DOMAIN'),
       expires: result.refreshExpiresAt,
       path: '/auth',

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,8 +11,13 @@ export class NewsletterService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private config: ConfigService,
     @Inject(EMAIL_PROVIDER) private emailProvider: EmailProviderStrategy,
   ) {}
+
+  private get siteUrl(): string {
+    return (this.config.get<string>('SITE_URL') ?? 'https://nextgendigitalhub.netlify.app').replace(/\/$/, '');
+  }
 
   async subscribe(email: string) {
     const normalized = email.toLowerCase();
@@ -62,7 +68,7 @@ export class NewsletterService {
 
     if (!posts.length) return null;
 
-    const siteUrl = 'https://nextgendigitalhub.org'; // placeholder — update once the site has a real domain
+    const siteUrl = this.siteUrl;
     const items = posts
       .map((p: any) => {
         const url = p.source === 'EXTERNAL' && p.externalUrl ? p.externalUrl : `${siteUrl}/post.html?slug=${encodeURIComponent(p.slug)}`;
@@ -85,7 +91,7 @@ export class NewsletterService {
           <h1 style="font-size:20px;color:#0a1a3c;">Latest from the blog</h1>
           <table style="width:100%;border-collapse:collapse;">${items}</table>
           <p style="font-size:12px;color:#7b869e;margin-top:24px;">
-            You're receiving this because you subscribed at nextgendigitalhub.org.
+            You're receiving this because you subscribed to NextGen Digital Hub updates.
             <a href="${siteUrl}/unsubscribe.html">Unsubscribe</a>.
           </p>
         </div>
