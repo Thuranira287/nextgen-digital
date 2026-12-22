@@ -1,0 +1,635 @@
+// NextGen Digital Hub — Prisma schema
+// Postgres. Run `npx prisma migrate dev` after setting DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------
+// Auth & RBAC
+// ---------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  ADMINISTRATOR
+  FINANCE
+  TRAINER
+  VOLUNTEER
+  STUDENT
+  PARENT
+  CORPORATE_PARTNER
+  GUEST
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  emailVerifiedAt   DateTime?
+  fullName          String
+  phone             String?
+  avatarUrl         String?
+  passwordHash      String? // null for accounts that only use OAuth/passkeys (future)
+  role              Role      @default(STUDENT)
+  isActive          Boolean   @default(true)
+
+  // Brute-force / account lockout
+  failedLoginCount  Int       @default(0)
+  lockedUntil       DateTime?
+
+  // MFA (TOTP) — secret is encrypted at rest (AES-256-GCM, see
+  // field-encryption.util.ts), never stored or returned in plaintext.
+  mfaEnabled            Boolean   @default(false)
+  mfaSecretEncrypted    String?
+  mfaRecoveryCodesHashed Json?    // array of argon2 hashes, single-use
+
+  // OAuth linkage (Google / Microsoft) — a user may have a password, an
+  // OAuth identity, or both.
+  googleId          String?   @unique
+  microsoftId       String?   @unique
+
+  webAuthnCredentials WebAuthnCredential[]
+
+  // Guardian linkage for minors
+  guardianId        String?
+  guardian          User?     @relation("GuardianOf", fields: [guardianId], references: [id])
+  dependents        User[]    @relation("GuardianOf")
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  refreshTokens     RefreshToken[]
+  auditLogs         AuditLog[]
+  enrollments       Enrollment[]
+  certificates      Certificate[]
+  certificateApprovals Certificate[] @relation("CertificateApprovals")
+  donations         Donation[]
+  trainerCourses    Course[]       @relation("CourseTrainers")
+  assignmentSubmissions AssignmentSubmission[]
+  quizAttempts      QuizAttempt[]
+  attendanceRecords AttendanceRecord[]
+
+  @@index([role])
+  @@map("users")
+}
+
+// Refresh tokens are stored HASHED (never plaintext) and rotated on every use.
+// A reused/replayed token revokes the whole family (see AuthService).
+model RefreshToken {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique
+  family        String // groups tokens issued from the same original login, for reuse detection
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  replacedBy    String?
+  ip            String?
+  userAgent     String?
+
+  @@index([userId])
+  @@index([family])
+  @@map("refresh_tokens")
+}
+
+// Immutable, append-only audit trail. Never updated or deleted by app code.
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String // e.g. "auth.login.success", "donation.created", "user.role.changed"
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------
+// LMS: courses, enrollments, certificates
+// ---------------------------------------------------------------
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Course {
+  id           String       @id @default(uuid())
+  slug         String       @unique
+  title        String
+  description  String
+  level        CourseLevel  @default(BEGINNER)
+  durationWeeks Int
+  isPublished  Boolean      @default(false)
+  priceCents   Int          @default(0) // 0 = free track
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  trainers     User[]       @relation("CourseTrainers")
+  cohorts      Cohort[]
+  enrollments  Enrollment[]
+  lessons      Lesson[]
+
+  @@map("courses")
+}
+
+model Cohort {
+  id         String       @id @default(uuid())
+  courseId   String
+  course     Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  label      String // e.g. "Cohort 12 — Sep 2026"
+  startDate  DateTime
+  endDate    DateTime
+  capacity   Int          @default(30)
+  location   String?
+
+  enrollments Enrollment[]
+  attendanceSessions AttendanceSession[]
+
+  @@map("cohorts")
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
+model Enrollment {
+  id           String           @id @default(uuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  cohortId     String?
+  cohort       Cohort?          @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  status       EnrollmentStatus @default(PENDING)
+  progressPct  Int              @default(0)
+  enrolledAt   DateTime         @default(now())
+  completedAt  DateTime?
+
+  certificate  Certificate?
+
+  @@unique([userId, courseId, cohortId])
+  @@map("enrollments")
+}
+
+// Certificates carry a random, non-guessable public verification code —
+// never the internal DB id — checked against a rate-limited public endpoint.
+enum CertificateStatus {
+  PENDING_APPROVAL
+  ISSUED
+  REVOKED
+}
+
+model Certificate {
+  id               String            @id @default(uuid())
+  verificationCode String            @unique // e.g. NGDH-2026-XXXXXXXX, generated with crypto randomness
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentId     String            @unique
+  enrollment       Enrollment        @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  status           CertificateStatus @default(PENDING_APPROVAL)
+  issuedAt         DateTime          @default(now())
+
+  // Official sign-off: a certificate is not verifiable as valid until an
+  // authorized official (Administrator/Super Admin) approves it — at which
+  // point it is cryptographically signed (Ed25519) so any tampering with the
+  // stored fields afterward is detectable independently of the database.
+  approvedAt       DateTime?
+  approvedByUserId String?
+  approvedBy       User?             @relation("CertificateApprovals", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  signatoryName    String?
+  signatoryTitle   String?
+  signature        String? // base64 Ed25519 signature over the canonical certificate payload
+  signatureAlgorithm String?         @default("Ed25519")
+
+  revokedAt        DateTime?
+  revokedReason     String?
+
+  @@index([userId])
+  @@index([status])
+  @@map("certificates")
+}
+
+// ---------------------------------------------------------------
+// WebAuthn / Passkeys
+// ---------------------------------------------------------------
+
+model WebAuthnCredential {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique // base64url — the authenticator's own credential identifier
+  publicKey    Bytes
+  counter      Int       @default(0) // replay-attack detection: must strictly increase on each use
+  transports   String[]
+  deviceName   String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@map("webauthn_credentials")
+}
+
+// One pending challenge per subject (a user's email during login, before
+// we necessarily know their id, or their id during registration) — a
+// second call simply overwrites the first, so only the latest challenge
+// is ever valid, closing the window for an old challenge to be replayed.
+model WebAuthnChallenge {
+  subject   String   @id
+  challenge String
+  expiresAt DateTime
+
+  @@map("webauthn_challenges")
+}
+
+// ---------------------------------------------------------------
+// LMS content: lessons, assignments, quizzes, attendance
+// ---------------------------------------------------------------
+
+model Lesson {
+  id          String   @id @default(uuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  contentHtml String
+  order       Int      @default(0) // display sequence within the course
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  assignments Assignment[]
+  quizzes     Quiz[]
+
+  @@index([courseId, order])
+  @@map("lessons")
+}
+
+model Assignment {
+  id           String    @id @default(uuid())
+  lessonId     String
+  lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  title        String
+  instructions String
+  dueDate      DateTime?
+  maxScore     Int       @default(100)
+  createdAt    DateTime  @default(now())
+
+  submissions AssignmentSubmission[]
+
+  @@map("assignments")
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  GRADED
+  RETURNED
+}
+
+model AssignmentSubmission {
+  id             String           @id @default(uuid())
+  assignmentId   String
+  assignment     Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentText    String? // pasted text/link submission
+  fileUrl        String? // set when submitted as a file — reuses the Cloudinary storage endpoint, stores the resulting URL
+  status         SubmissionStatus @default(SUBMITTED)
+  score          Int?
+  feedback       String?
+  submittedAt    DateTime         @default(now())
+  gradedAt       DateTime?
+  gradedByUserId String?
+
+  @@unique([assignmentId, userId]) // one active submission per learner per assignment; resubmission overwrites
+  @@map("assignment_submissions")
+}
+
+model Quiz {
+  id           String   @id @default(uuid())
+  lessonId     String
+  lesson       Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  title        String
+  passScorePct Int      @default(70)
+  createdAt    DateTime @default(now())
+
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id           String @id @default(uuid())
+  quizId       String
+  quiz         Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  prompt       String
+  optionsJson  Json // array of option strings, e.g. ["A", "B", "C", "D"]
+  correctIndex Int // index into optionsJson — never sent to the client on an active attempt
+  order        Int    @default(0)
+
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id          String    @id @default(uuid())
+  quizId      String
+  quiz        Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answersJson Json // array of selected option indices, in question order
+  scorePct    Int
+  passed      Boolean
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([quizId, userId])
+  @@map("quiz_attempts")
+}
+
+model AttendanceSession {
+  id          String   @id @default(uuid())
+  cohortId    String
+  cohort      Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  sessionDate DateTime
+  topic       String?
+  createdAt   DateTime @default(now())
+
+  records AttendanceRecord[]
+
+  @@map("attendance_sessions")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+  LATE
+}
+
+model AttendanceRecord {
+  id        String            @id @default(uuid())
+  sessionId String
+  session   AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    AttendanceStatus  @default(PRESENT)
+  note      String?
+
+  @@unique([sessionId, userId])
+  @@map("attendance_records")
+}
+
+// ---------------------------------------------------------------
+// Donations & payments
+// ---------------------------------------------------------------
+
+enum DonationFrequency {
+  ONE_TIME
+  MONTHLY
+}
+
+enum PaymentProvider {
+  MPESA
+  AIRTEL_MONEY
+  STRIPE
+  PAYPAL
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model Donation {
+  id            String            @id @default(uuid())
+  donorId       String?
+  donor         User?             @relation(fields: [donorId], references: [id], onDelete: SetNull)
+  donorEmail    String // captured even for guest/anonymous donations, for receipts
+  donorName     String?
+  isAnonymousPublic Boolean       @default(false)
+  amountCents   Int
+  currency      String            @default("KES")
+  frequency     DonationFrequency @default(ONE_TIME)
+  provider      PaymentProvider
+  status        PaymentStatus     @default(PENDING)
+  providerRef   String? // provider's transaction/charge id, once known
+  receiptNumber String?           @unique
+  idempotencyKey String?          @unique // client-supplied, prevents duplicate charges on retry
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  transactions  PaymentTransaction[]
+
+  @@index([status])
+  @@index([donorEmail])
+  @@map("donations")
+}
+
+// Every provider callback/webhook is recorded here for auditability and
+// idempotency (see WebhookEvent below for dedup at the transport layer).
+model PaymentTransaction {
+  id           String        @id @default(uuid())
+  donationId   String
+  donation     Donation      @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  provider     PaymentProvider
+  status       PaymentStatus
+  rawPayload   Json // the provider's callback body, stored for reconciliation
+  createdAt    DateTime      @default(now())
+
+  @@map("payment_transactions")
+}
+
+// Idempotency store for inbound webhooks — every provider event id is recorded
+// once; duplicate deliveries (which all providers do) are safely ignored.
+model WebhookEvent {
+  id          String   @id @default(uuid())
+  provider    PaymentProvider
+  externalId  String // provider's unique event/notification id
+  receivedAt  DateTime @default(now())
+
+  @@unique([provider, externalId])
+  @@map("webhook_events")
+}
+
+// ---------------------------------------------------------------
+// Public-facing forms: contact, volunteer applications, newsletter
+// ---------------------------------------------------------------
+
+enum ContactSubject {
+  ENROLLING
+  VOLUNTEERING
+  PARTNERSHIP
+  DONATING
+  MEDIA
+  OTHER
+}
+
+enum MessageStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+model ContactMessage {
+  id        String         @id @default(uuid())
+  name      String
+  email     String
+  subject   ContactSubject
+  message   String
+  status    MessageStatus  @default(NEW)
+  createdAt DateTime       @default(now())
+
+  @@index([status])
+  @@map("contact_messages")
+}
+
+enum VolunteerRole {
+  TRAINER
+  MENTOR
+  SPECIALIST
+  UNSURE
+}
+
+enum ApplicationStatus {
+  NEW
+  REVIEWING
+  ACCEPTED
+  DECLINED
+}
+
+model VolunteerApplication {
+  id           String            @id @default(uuid())
+  fullName     String
+  email        String
+  phone        String
+  role         VolunteerRole
+  skills       String
+  availability String?
+  status       ApplicationStatus @default(NEW)
+  createdAt    DateTime          @default(now())
+
+  @@index([status])
+  @@map("volunteer_applications")
+}
+
+model NewsletterSubscriber {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  subscribedAt  DateTime  @default(now())
+  unsubscribedAt DateTime?
+
+  @@map("newsletter_subscribers")
+}
+
+// ---------------------------------------------------------------
+// Blog: NGDH-authored posts + synced links from the author's existing
+// blog (aitechblogs.netlify.app), unified in one feed.
+// ---------------------------------------------------------------
+
+enum BlogSource {
+  NGDH
+  EXTERNAL
+}
+
+model BlogPost {
+  id             String     @id @default(uuid())
+  slug           String     @unique
+  title          String
+  excerpt        String
+  contentHtml    String? // only populated for NGDH-authored posts; external posts link out instead of republishing content
+  coverImageUrl  String?
+  category       String?
+  source         BlogSource @default(NGDH)
+  externalUrl    String? // set when source = EXTERNAL; the canonical link on the origin site
+  externalSourceName String? // e.g. "TechBlog AI"
+  authorName     String     @default("NextGen Digital Hub Team")
+  isPublished    Boolean    @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([source])
+  @@index([isPublished, publishedAt])
+  @@map("blog_posts")
+}
+
+// One row per newsletter digest send — lets the scheduled job know which
+// posts have already gone out, and gives admins a send history.
+model NewsletterDigest {
+  id             String   @id @default(uuid())
+  sentAt         DateTime @default(now())
+  postCount      Int
+  recipientCount Int
+  postIdsJson    Json // array of BlogPost ids included, for audit/debugging
+
+  @@map("newsletter_digests")
+}
+
+// ---------------------------------------------------------------
+// System settings: simple key-value store for site-wide toggles
+// (maintenance mode, feature flags) — editable by Super Admins without
+// a redeploy.
+// ---------------------------------------------------------------
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+// ---------------------------------------------------------------
+// Email campaigns (admin-composed announcements)
+// ---------------------------------------------------------------
+
+enum CampaignStatus {
+  DRAFT
+  SENDING
+  SENT
+  FAILED
+}
+
+enum CampaignAudience {
+  NEWSLETTER_SUBSCRIBERS
+  ROLE
+  COURSE_ENROLLEES
+}
+
+model EmailCampaign {
+  id               String           @id @default(uuid())
+  name             String
+  subject          String
+  bodyHtml         String
+  audience         CampaignAudience
+  audienceRole     Role?
+  audienceCourseId String?
+  status           CampaignStatus   @default(DRAFT)
+  recipientCount   Int              @default(0)
+  sentCount        Int              @default(0)
+  failedCount      Int              @default(0)
+  createdByUserId  String?
+  createdAt        DateTime         @default(now())
+  sentAt           DateTime?
+
+  @@index([status])
+  @@map("email_campaigns")
+}

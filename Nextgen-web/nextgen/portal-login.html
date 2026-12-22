@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Portal Login — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
+      <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <span class="brand-text">NextGen Digital Hub<small>Learn · Innovate · Empower</small></span>
+    </a>
+    <div class="nav-actions">
+      <button class="icon-btn" data-theme-toggle aria-label="Toggle dark mode"><span data-theme-icon>☾</span></button>
+      <a class="btn btn-ghost" href="index.html">Back to site</a>
+    </div>
+  </div>
+</header>
+
+<div class="auth-shell">
+  <div class="card auth-card">
+    <div class="text-center" style="margin-bottom:20px;">
+      <span class="eyebrow">Portal</span>
+      <h1 style="font-size:22px;margin-top:12px;">Student &amp; Staff Access</h1>
+      <p class="muted" style="font-size:13.5px;margin:0;">Log in to track your courses, or register as a new student.</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" data-auth-tab="login">Log In</button>
+      <button class="auth-tab" data-auth-tab="register">Register</button>
+    </div>
+
+    <div class="hero-cta-row" style="margin-bottom:18px;">
+      <a class="btn btn-ghost btn-block" id="google-login-btn" href="#">Continue with Google</a>
+      <a class="btn btn-ghost btn-block" id="microsoft-login-btn" href="#">Continue with Microsoft</a>
+    </div>
+    <button class="btn btn-ghost btn-block" id="passkey-login-btn" style="margin-bottom:18px;display:none;">🔑 Sign in with a passkey</button>
+    <div class="text-center muted" style="font-size:12.5px;margin-bottom:18px;">or use your email</div>
+
+    <form id="login-form" class="form-grid auth-form active">
+      <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" required /></div>
+      <div class="field"><label for="li-password">Password</label><input id="li-password" name="password" type="password" required /></div>
+      <button class="btn btn-primary btn-lg" type="submit">Log in</button>
+      <div class="form-status" role="status" aria-live="polite"></div>
+    </form>
+
+    <form id="mfa-form" class="form-grid auth-form">
+      <div class="text-center" style="margin-bottom:6px;">
+        <span class="eyebrow">Two-factor authentication</span>
+        <p class="muted" style="font-size:13.5px;margin:8px 0 0;">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
+      </div>
+      <div class="field"><label for="mfa-code">Code</label><input id="mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required /></div>
+      <button class="btn btn-primary btn-lg" type="submit">Verify</button>
+      <button class="btn btn-ghost" type="button" id="mfa-back-btn">Back to login</button>
+      <div class="form-status" role="status" aria-live="polite"></div>
+    </form>
+
+    <form id="register-form" class="form-grid auth-form">
+      <div class="field"><label for="re-name">Full name</label><input id="re-name" name="fullName" type="text" required /></div>
+      <div class="field"><label for="re-email">Email</label><input id="re-email" name="email" type="email" required /></div>
+      <div class="field"><label for="re-phone">Phone (optional)</label><input id="re-phone" name="phone" type="tel" /></div>
+      <div class="field">
+        <label for="re-password">Password</label>
+        <input id="re-password" name="password" type="password" required minlength="10" />
+        <div class="hint">At least 10 characters, with upper case, lower case, and a number.</div>
+      </div>
+      <button class="btn btn-primary btn-lg" type="submit">Create account</button>
+      <div class="form-status" role="status" aria-live="polite"></div>
+    </form>
+
+    <p class="muted text-center" style="font-size:12.5px;margin-top:18px;margin-bottom:0;">
+      Trainers, volunteers, and staff accounts are created by an administrator — contact us if you need one.
+    </p>
+  </div>
+</div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/webauthn.js"></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/portal-login.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+# NextGen Digital Hub
+
+Production-ready monorepo for the NextGen Digital Hub CBO platform.
+
+## Projects
+
+- `Nextgen-API/ngdh-api` - NestJS 10 API, Prisma ORM, PostgreSQL, GraphQL, JWT authentication, LMS, certificates, donations, and admin workflows.
+- `Nextgen-web/nextgen` - Static, responsive public website and portal, with Python page generators.
+
+## Requirements
+
+- Node.js 22+
+- Docker Desktop with Compose
+- Python 3.12+
+
+## Quick Start
+
+### 1. Start infrastructure
+
+```powershell
+cd Nextgen-API/ngdh-api
+docker compose up -d postgres redis
+```
+
+### 2. Configure the API
+
+Copy `.env.example` to `.env`, then generate and configure the required secrets:
+
+- `JWT_ACCESS_SECRET`
+- `JWT_REFRESH_SECRET`
+- `APP_ENCRYPTION_KEY`
+- `CERT_SIGNING_PRIVATE_KEY`
+- `CERT_SIGNING_PUBLIC_KEY`
+
+The API includes generators for encryption and signing secrets:
+
+```powershell
+npx ts-node scripts/generate-encryption-key.ts
+npx ts-node scripts/generate-signing-keys.ts
+```
+
+Set `CORS_ORIGINS=http://localhost:5500` for local website development.
+
+### 3. Install and migrate
+
+```powershell
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+npm run prisma:seed
+npm run build
+```
+
+For a new development migration:
+
+```powershell
+npx prisma migrate dev --name init
+```
+
+### 4. Start the API
+
+```powershell
+npm run start:dev
+```
+
+The API runs at `http://localhost:4000/v1` when using Docker Compose.
+
+### 5. Start the website
+
+```powershell
+cd ../../Nextgen-web/nextgen
+python -m http.server 5500
+```
+
+Open `http://localhost:5500`.
+
+## Production Deployment
+
+The API can be deployed with Docker:
+
+```powershell
+docker compose up --build -d
+```
+
+Before production deployment:
+
+1. Replace every placeholder external credential.
+2. Configure real CORS origins and HTTPS cookie settings.
+3. Set secure, unique JWT, encryption, and certificate-signing keys.
+4. Apply database migrations with `npm run prisma:deploy`.
+5. Seed the initial administrator and immediately change its password.
+6. Configure payment webhooks, SMTP, Cloudinary, OAuth, and WebAuthn values.
+7. Deploy `Nextgen-web/nextgen` as a static site behind HTTPS.
+
+Never commit `.env`, private signing keys, refresh secrets, or third-party credentials.
+
