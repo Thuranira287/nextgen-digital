@@ -53,4 +53,4 @@ Thumbs.db
 
 # Documentation: publish only the repository-level README
 *.md
-!README.md
+!/README.md
