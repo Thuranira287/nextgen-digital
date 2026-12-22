@@ -4,8 +4,12 @@
   "description": "NextGen Digital Hub — core API (auth, LMS, certificates, donations)",
   "private": true,
   "license": "UNLICENSED",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "build": "nest build",
+    "render:build": "npm ci --include=dev && npm run prisma:generate && npm run build",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/src/main.js",

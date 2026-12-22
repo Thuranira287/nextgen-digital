@@ -101,6 +101,12 @@ The API can be deployed with Docker:
 docker compose up --build -d
 ```
 
+For the existing Render web service, set the Root Directory to
+`Nextgen-API/ngdh-api`, Build Command to `npm run render:build`, and Start
+Command to `npm run start:prod`. The build command explicitly installs
+development dependencies, including the Nest CLI needed to compile the API.
+The API project pins Node.js 22.
+
 Before production deployment:
 
 1. Replace every placeholder external credential.
