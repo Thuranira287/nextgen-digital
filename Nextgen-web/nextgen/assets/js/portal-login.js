@@ -67,6 +67,19 @@
       return;
     }
 
+    const verificationToken = new URLSearchParams(window.location.search).get('verifyEmail');
+    if (verificationToken) {
+      showForm('login');
+      const statusForm = document.getElementById('login-form');
+      showStatus(statusForm, true, 'Verifying your email…');
+      window.NGDH_API.verifyEmail(verificationToken)
+        .then(() => {
+          showStatus(statusForm, true, 'Email verified — you can now log in.');
+          window.history.replaceState({}, document.title, 'portal-login.html');
+        })
+        .catch((err) => showStatus(statusForm, false, err.message || 'Verification link is invalid or has expired'));
+    }
+
     const loginForm = document.getElementById('login-form');
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -88,6 +101,8 @@
         await redirectByRole();
       } catch (err) {
         showStatus(loginForm, false, err.message || 'Login failed');
+        const resendBtn = document.getElementById('resend-verification-btn');
+        resendBtn.style.display = err.message === 'Email address is not verified' ? '' : 'none';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Log in';
@@ -116,6 +131,23 @@
       document.querySelector('[data-auth-tab="login"]').classList.add('active');
     });
 
+    document.getElementById('resend-verification-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('resend-verification-btn');
+      const email = loginForm.email.value.trim();
+      if (!email) return;
+      btn.disabled = true;
+      btn.textContent = 'Sending…';
+      try {
+        await window.NGDH_API.resendEmailVerification(email);
+        showStatus(loginForm, true, 'If an unverified account exists for this email, a new verification link has been sent.');
+      } catch (err) {
+        showStatus(loginForm, false, err.message || 'Could not resend verification email');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Resend verification email';
+      }
+    });
+
     const registerForm = document.getElementById('register-form');
     registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -123,14 +155,13 @@
       btn.disabled = true;
       btn.textContent = 'Creating account…';
       try {
-        await window.NGDH_API.register({
+        const result = await window.NGDH_API.register({
           fullName: registerForm.fullName.value,
           email: registerForm.email.value,
           phone: registerForm.phone.value || undefined,
           password: registerForm.password.value,
         });
-        showStatus(registerForm, true, 'Account created — redirecting…');
-        window.location.href = 'portal-student.html';
+        showStatus(registerForm, true, `Account created for ${result.email}. Check your email and verify your address before logging in.`);
       } catch (err) {
         showStatus(registerForm, false, err.message || 'Registration failed');
         btn.disabled = false;

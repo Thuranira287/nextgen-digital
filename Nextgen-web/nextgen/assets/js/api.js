@@ -59,8 +59,13 @@
     // --- Auth ---
     async register({ fullName, email, password, phone }) {
       const data = await request('/auth/register', { method: 'POST', auth: false, body: { fullName, email, password, phone } });
-      accessToken = data.accessToken;
       return data;
+    },
+    async verifyEmail(token) {
+      return request('/auth/verify-email', { method: 'POST', auth: false, body: { token } });
+    },
+    async resendEmailVerification(email) {
+      return request('/auth/resend-verification', { method: 'POST', auth: false, body: { email } });
     },
     async login({ email, password }) {
       const data = await request('/auth/login', { method: 'POST', auth: false, body: { email, password } });

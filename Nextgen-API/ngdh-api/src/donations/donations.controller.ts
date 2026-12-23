@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { timingSafeEqual } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { PaymentProvider, Role } from '@prisma/client';
 import type { Request } from 'express';
@@ -9,7 +11,7 @@ import { CreateDonationDto } from './dto/donation.dto';
 
 @Controller('donations')
 export class DonationsController {
-  constructor(private donationsService: DonationsService) {}
+  constructor(private donationsService: DonationsService, private config: ConfigService) {}
 
   // Public: donors are frequently not logged in. Rate-limited to blunt
   // automated abuse of the payment-initiation path. An Idempotency-Key
@@ -59,7 +61,24 @@ export class DonationsController {
     @Req() req: Request & { rawBody?: Buffer },
     @Headers() headers: Record<string, string | string[] | undefined>,
   ) {
+    if (provider === PaymentProvider.MPESA) {
+      const callbackSecret = this.config.get<string>('MPESA_CALLBACK_SECRET');
+      const callbackToken = req.query.token;
+      if (
+        !callbackSecret ||
+        typeof callbackToken !== 'string' ||
+        !this.secretsMatch(callbackToken, callbackSecret)
+      ) {
+        throw new UnauthorizedException('Invalid M-Pesa callback token');
+      }
+    }
     const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
     return this.donationsService.handleWebhook(provider, raw, headers);
+  }
+
+  private secretsMatch(actual: string, expected: string): boolean {
+    const actualBuffer = Buffer.from(actual);
+    const expectedBuffer = Buffer.from(expected);
+    return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
   }
 }

@@ -12,6 +12,8 @@ export interface WebhookResult {
   donationProviderRef: string; // maps back to Donation.providerRef or a lookup key
   status: 'SUCCEEDED' | 'FAILED';
   rawPayload: unknown;
+  /** Amount in the donation's smallest currency unit, when supplied by the provider. */
+  amountCents?: number;
 }
 
 export interface RefundResult {

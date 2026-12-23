@@ -25,6 +25,24 @@
       el.textContent = root.getAttribute("data-theme") === "dark" ? "☀" : "☾";
     });
 
+    const donationForm = document.querySelector('form[data-form-type="donation"]');
+    if (donationForm) {
+      const provider = donationForm.querySelector("#d-provider");
+      const phoneField = donationForm.querySelector("#d-msisdn-field");
+      const phoneInput = donationForm.querySelector("#d-msisdn");
+      const frequency = donationForm.querySelector("#d-freq");
+      const monthlyOption = frequency.querySelector('option[value="Monthly"]');
+      const updatePaymentFields = () => {
+        const mobilePayment = provider.value === "MPESA" || provider.value === "AIRTEL_MONEY";
+        phoneField.style.display = mobilePayment ? "block" : "none";
+        phoneInput.required = mobilePayment;
+        monthlyOption.disabled = provider.value === "MPESA";
+        if (monthlyOption.disabled && frequency.value === "Monthly") frequency.value = "One-time";
+      };
+      provider.addEventListener("change", updatePaymentFields);
+      updatePaymentFields();
+    }
+
     /* ---------- Mobile nav ---------- */
     const mToggle = document.querySelector("[data-mobile-toggle]");
     const mNav = document.querySelector("[data-mobile-nav]");

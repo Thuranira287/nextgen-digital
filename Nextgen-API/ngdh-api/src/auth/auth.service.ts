@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
+  Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +14,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { EMAIL_PROVIDER } from '../email/email.module';
+import { EmailProviderStrategy } from '../email/email-provider.interface';
 
 interface RequestMeta {
   ip?: string;
@@ -34,6 +38,7 @@ export class AuthService {
     private jwt: JwtService,
     private config: ConfigService,
     private audit: AuditService,
+    @Inject(EMAIL_PROVIDER) private emailProvider: EmailProviderStrategy,
   ) {
     this.maxFailedLogins = Number(this.config.get('MAX_FAILED_LOGINS') ?? 5);
     this.lockoutMinutes = Number(this.config.get('LOCKOUT_MINUTES') ?? 15);
@@ -68,7 +73,8 @@ export class AuthService {
       userAgent: meta.userAgent,
     });
 
-    return this.issueTokenPair(user.id, user.email, user.role, meta);
+    await this.issueEmailVerification(user.id, user.email, user.fullName, meta);
+    return { verificationRequired: true as const, email: user.email };
   }
 
   async login(dto: LoginDto, meta: RequestMeta) {
@@ -111,6 +117,16 @@ export class AuthService {
         userAgent: meta.userAgent,
       });
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (!user.emailVerifiedAt) {
+      await this.audit.record({
+        userId: user.id,
+        action: 'auth.login.email_not_verified',
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      throw new ForbiddenException('Email address is not verified');
     }
 
     // Successful login resets the failure counter.
@@ -179,6 +195,56 @@ export class AuthService {
     return this.issueTokenPair(user.id, user.email, user.role, meta);
   }
 
+  async verifyEmail(token: string, meta: RequestMeta) {
+    if (!token || token.length < 32) {
+      throw new BadRequestException('Invalid or expired verification link');
+    }
+
+    const tokenHash = this.hashToken(token);
+    const stored = await this.prisma.emailVerificationToken.findUnique({ where: { tokenHash } });
+    if (!stored || stored.usedAt || stored.expiresAt < new Date()) {
+      throw new BadRequestException('Invalid or expired verification link');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: stored.userId },
+        data: { emailVerifiedAt: new Date() },
+      }),
+      this.prisma.emailVerificationToken.update({
+        where: { id: stored.id },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.emailVerificationToken.deleteMany({
+        where: { userId: stored.userId, id: { not: stored.id } },
+      }),
+    ]);
+
+    await this.audit.record({
+      userId: stored.userId,
+      action: 'auth.email_verified',
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return { verified: true as const };
+  }
+
+  async resendEmailVerification(email: string, meta: RequestMeta) {
+    const normalized = email.toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email: normalized } });
+    if (user && user.isActive && !user.emailVerifiedAt) {
+      await this.issueEmailVerification(user.id, user.email, user.fullName, meta);
+      await this.audit.record({
+        userId: user.id,
+        action: 'auth.email_verification.resent',
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
+    return { sent: true as const };
+  }
+
   /**
    * Refresh-token rotation with reuse detection: each refresh consumes the
    * presented token and issues a new one in the same "family". If a token
@@ -213,6 +279,9 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: stored.userId } });
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid session, please log in again');
+    }
+    if (!user.emailVerifiedAt) {
+      throw new UnauthorizedException('Email address is not verified');
     }
 
     // Rotate: revoke the old token, issue a new one in the same family.
@@ -276,7 +345,7 @@ export class AuthService {
       if (existingByEmail) {
         user = await this.prisma.user.update({
           where: { id: existingByEmail.id },
-          data: { [idField]: profile.providerId },
+          data: { [idField]: profile.providerId, emailVerifiedAt: existingByEmail.emailVerifiedAt ?? new Date() },
         });
         await this.audit.record({ userId: user.id, action: `auth.oauth.linked.${profile.provider}`, ip: meta.ip, userAgent: meta.userAgent });
       } else {
@@ -303,6 +372,7 @@ export class AuthService {
   async issueSessionForVerifiedUser(userId: string, meta: RequestMeta) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.isActive) throw new ForbiddenException('This account is unavailable');
+    if (!user.emailVerifiedAt) throw new ForbiddenException('Email address is not verified');
     await this.audit.record({ userId: user.id, action: 'auth.login.success', metadata: { via: 'webauthn' }, ip: meta.ip, userAgent: meta.userAgent });
     return this.issueTokenPair(user.id, user.email, user.role, meta);
   }
@@ -341,6 +411,52 @@ export class AuthService {
   }
 
   /** Refresh tokens are only ever stored as a SHA-256 hash — never plaintext — like a password. */
+  private async issueEmailVerification(userId: string, email: string, fullName: string, meta: RequestMeta) {
+    await this.prisma.emailVerificationToken.deleteMany({ where: { userId } });
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = this.hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await this.prisma.emailVerificationToken.create({
+      data: { userId, tokenHash, expiresAt },
+    });
+
+    const configuredUrl = this.config.get('EMAIL_VERIFICATION_URL');
+    const verificationPage = configuredUrl
+      ? configuredUrl
+      : `${this.config.get('OAUTH_SUCCESS_REDIRECT_URL') ?? 'http://localhost:5500/portal-login.html'}`
+          .split('?')[0]
+          .concat('?verifyEmail=');
+    const verificationUrl = verificationPage.includes('verifyEmail=')
+      ? `${verificationPage}${encodeURIComponent(rawToken)}`
+      : `${verificationPage}${verificationPage.includes('?') ? '&' : '?'}verifyEmail=${encodeURIComponent(rawToken)}`;
+
+    const safeName = fullName.replace(/[&<>"']/g, (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] ?? char),
+    );
+
+    try {
+      await this.emailProvider.send({
+        to: email,
+        subject: 'Verify your NextGen Digital Hub email',
+        html:
+          `<p>Hello ${safeName},</p>` +
+          '<p>Verify your email address to activate your NextGen Digital Hub account.</p>' +
+          `<p><a href="${verificationUrl}">Verify email address</a></p>` +
+          '<p>This link expires in 24 hours. If you did not create this account, you can ignore this email.</p>',
+      });
+    } catch (error) {
+      await this.audit.record({
+        userId,
+        action: 'auth.email_verification.send_failed',
+        metadata: { error: error instanceof Error ? error.message : 'Unknown error' },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
+  }
+
   private hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }

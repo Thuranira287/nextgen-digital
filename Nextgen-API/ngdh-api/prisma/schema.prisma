@@ -63,6 +63,7 @@ model User {
   updatedAt         DateTime  @updatedAt
 
   refreshTokens     RefreshToken[]
+  emailVerificationTokens EmailVerificationToken[]
   auditLogs         AuditLog[]
   enrollments       Enrollment[]
   certificates      Certificate[]
@@ -95,6 +96,20 @@ model RefreshToken {
   @@index([userId])
   @@index([family])
   @@map("refresh_tokens")
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
 }
 
 // Immutable, append-only audit trail. Never updated or deleted by app code.

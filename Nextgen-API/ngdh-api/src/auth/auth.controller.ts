@@ -9,6 +9,7 @@ import { MfaService } from './mfa.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { VerifyMfaSetupDto, MfaChallengeDto, DisableMfaDto } from './dto/mfa.dto';
+import { ResendEmailVerificationDto, VerifyEmailDto } from './dto/email-verification.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -17,10 +18,24 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } }) // 5 attempts/min/IP — brute-force resistance
   @Post('register')
-  async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const result = await this.authService.register(dto, this.meta(req));
-    this.setRefreshCookie(res, result.refreshToken, result.refreshExpiresAt);
-    return { accessToken: result.accessToken };
+  async register(@Body() dto: RegisterDto, @Req() req: Request) {
+    return this.authService.register(dto, this.meta(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('verify-email')
+  verifyEmail(@Body() dto: VerifyEmailDto, @Req() req: Request) {
+    return this.authService.verifyEmail(dto.token, this.meta(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('resend-verification')
+  resendEmailVerification(@Body() dto: ResendEmailVerificationDto, @Req() req: Request) {
+    return this.authService.resendEmailVerification(dto.email, this.meta(req));
   }
 
   @Public()

@@ -116,15 +116,20 @@ export class DonationsService {
       this.logger.log(`Ignoring duplicate ${providerName} webhook event ${result.externalId}`);
       return { received: true, duplicate: true };
     }
-    await this.prisma.webhookEvent.create({ data: { provider: providerName, externalId: result.externalId } });
 
     const donation = await this.prisma.donation.findFirst({
       where: { providerRef: result.donationProviderRef, provider: providerName },
     });
     if (!donation) {
+      await this.prisma.webhookEvent.create({ data: { provider: providerName, externalId: result.externalId } });
       this.logger.warn(`Webhook for unknown donation ref ${result.donationProviderRef} (${providerName})`);
       return { received: true, matched: false };
     }
+    if (result.amountCents !== undefined && result.amountCents !== donation.amountCents) {
+      this.logger.error(`Ignoring ${providerName} callback with an amount mismatch for donation ${donation.id}`);
+      return { received: true, matched: false };
+    }
+    await this.prisma.webhookEvent.create({ data: { provider: providerName, externalId: result.externalId } });
 
     await this.prisma.paymentTransaction.create({
       data: { donationId: donation.id, provider: providerName, status: result.status, rawPayload: result.rawPayload as any },

@@ -6,6 +6,7 @@ import * as argon2 from 'argon2';
 import { AuthService } from '../auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
+import { EMAIL_PROVIDER } from '../../email/email.module';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -16,6 +17,8 @@ describe('AuthService', () => {
     prisma = {
       user: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
       refreshToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+      emailVerificationToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), delete: jest.fn() },
+      $transaction: jest.fn((operations: any[]) => Promise.all(operations)),
     };
     audit = { record: jest.fn() };
 
@@ -43,6 +46,7 @@ describe('AuthService', () => {
             getOrThrow: (key: string) => 'test-secret',
           },
         },
+        { provide: EMAIL_PROVIDER, useValue: { send: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 
@@ -108,10 +112,22 @@ describe('AuthService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('refuses login until the email address has been verified', async () => {
+      const hash = await argon2.hash('CorrectPassword123', { type: argon2.argon2id });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1', email: 'user@example.com', role: 'STUDENT', passwordHash: hash,
+        isActive: true, lockedUntil: null, failedLoginCount: 0, emailVerifiedAt: null,
+      });
+
+      await expect(
+        service.login({ email: 'user@example.com', password: 'CorrectPassword123' }, {}),
+      ).rejects.toThrow('Email address is not verified');
+    });
+
     it('succeeds with correct credentials and resets the failure counter', async () => {
       const hash = await argon2.hash('CorrectPassword123', { type: argon2.argon2id });
       prisma.user.findUnique.mockResolvedValue({
-        id: 'u1', email: 'user@example.com', role: 'STUDENT', passwordHash: hash, isActive: true, lockedUntil: null, failedLoginCount: 2,
+        id: 'u1', email: 'user@example.com', role: 'STUDENT', passwordHash: hash, isActive: true, lockedUntil: null, failedLoginCount: 2, emailVerifiedAt: new Date(),
       });
       prisma.user.update.mockResolvedValue({});
       prisma.refreshToken.create.mockResolvedValue({});
@@ -156,7 +172,10 @@ describe('AuthService', () => {
       await service.loginOrRegisterOAuth({ provider: 'google', providerId: 'g-456', email: 'user@example.com', fullName: 'User' }, {});
 
       expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'existing-1' }, data: { googleId: 'g-456' } }),
+        expect.objectContaining({
+          where: { id: 'existing-1' },
+          data: expect.objectContaining({ googleId: 'g-456' }),
+        }),
       );
       expect(prisma.user.create).not.toHaveBeenCalled(); // no duplicate account
     });
@@ -196,7 +215,7 @@ describe('AuthService', () => {
       prisma.refreshToken.findUnique.mockResolvedValue({
         id: 't1', userId: 'u1', family: 'fam-1', revokedAt: null, expiresAt: new Date(Date.now() + 1000),
       });
-      prisma.user.findUnique.mockResolvedValue({ id: 'u1', email: 'user@example.com', role: 'STUDENT', isActive: true });
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1', email: 'user@example.com', role: 'STUDENT', isActive: true, emailVerifiedAt: new Date() });
       prisma.refreshToken.update.mockResolvedValue({});
       prisma.refreshToken.create.mockResolvedValue({});
 

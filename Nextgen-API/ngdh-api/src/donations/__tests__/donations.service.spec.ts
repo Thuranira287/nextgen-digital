@@ -16,6 +16,8 @@ describe('DonationsService', () => {
   beforeEach(async () => {
     prisma = {
       donation: { create: jest.fn(), update: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn() },
+      webhookEvent: { findUnique: jest.fn(), create: jest.fn() },
+      paymentTransaction: { create: jest.fn() },
     };
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -106,6 +108,33 @@ describe('DonationsService', () => {
     it('surfaces a clear, actionable error for providers without automated refunds (M-Pesa)', async () => {
       prisma.donation.findUnique.mockResolvedValue({ id: 'd1', status: 'SUCCEEDED', provider: 'MPESA', amountCents: 2000 });
       await expect(service.refund('d1', undefined, 'admin1')).rejects.toThrow(/manual reversal required/);
+    });
+
+    it('does not mark an M-Pesa donation paid when the callback amount differs', async () => {
+      prisma.webhookEvent.findUnique.mockResolvedValue(null);
+      prisma.donation.findFirst.mockResolvedValue({
+        id: 'd1',
+        amountCents: 50000,
+        provider: 'MPESA',
+        providerRef: 'checkout-1',
+        status: 'PENDING',
+        receiptNumber: null,
+      });
+      (service as any).providers.MPESA.verifyAndParseWebhook = jest.fn().mockResolvedValue({
+        externalId: 'checkout-1',
+        donationProviderRef: 'checkout-1',
+        status: 'SUCCEEDED',
+        amountCents: 40000,
+        rawPayload: {},
+      });
+
+      await expect(service.handleWebhook('MPESA' as any, Buffer.from('{}'), {})).resolves.toEqual({
+        received: true,
+        matched: false,
+      });
+      expect(prisma.donation.update).not.toHaveBeenCalled();
+      expect(prisma.paymentTransaction.create).not.toHaveBeenCalled();
+      expect(prisma.webhookEvent.create).not.toHaveBeenCalled();
     });
   });
 });

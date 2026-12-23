@@ -46,9 +46,17 @@ export class MpesaProvider implements PaymentProviderStrategy {
         'M-Pesa is not configured. Set MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, and MPESA_PASSKEY to enable live payments.',
       );
     }
-    if (!meta.msisdn) {
-      throw new Error('A phone number (msisdn) is required to initiate an M-Pesa STK push');
+    if (donation.currency !== 'KES') {
+      throw new Error('M-Pesa STK Push only supports donations in KES');
     }
+    if (donation.frequency !== 'ONE_TIME') {
+      throw new Error('M-Pesa STK Push does not support recurring donations');
+    }
+    if (!Number.isSafeInteger(donation.amountCents) || donation.amountCents < 100 || donation.amountCents % 100 !== 0) {
+      throw new Error('M-Pesa donations must use a whole KES amount');
+    }
+    const phoneNumber = this.normalizePhoneNumber(meta.msisdn);
+    const callbackUrl = this.getCallbackUrl();
 
     const token = await this.getAccessToken(consumerKey, consumerSecret);
     const timestamp = this.timestamp();
@@ -63,22 +71,26 @@ export class MpesaProvider implements PaymentProviderStrategy {
         Timestamp: timestamp,
         TransactionType: 'CustomerPayBillOnline',
         Amount: Math.round(donation.amountCents / 100),
-        PartyA: meta.msisdn,
+        PartyA: phoneNumber,
         PartyB: shortcode,
-        PhoneNumber: meta.msisdn,
-        CallBackURL: this.config.get('MPESA_CALLBACK_URL'),
+        PhoneNumber: phoneNumber,
+        CallBackURL: callbackUrl,
         AccountReference: `NGDH-${donation.id.slice(0, 8)}`,
         TransactionDesc: 'Donation to NextGen Digital Hub',
       }),
     });
 
     if (!res.ok) {
-      const body = await res.text();
-      this.logger.error(`M-Pesa STK push failed: ${res.status} ${body}`);
+      this.logger.error(`M-Pesa STK push failed with HTTP ${res.status}`);
       throw new Error('Unable to initiate M-Pesa payment right now');
     }
 
-    const data = (await res.json()) as { CheckoutRequestID?: string };
+    const data = (await res.json()) as { ResponseCode?: string; CheckoutRequestID?: string; ResponseDescription?: string };
+    if (data.ResponseCode !== '0' || !data.CheckoutRequestID) {
+      this.logger.warn(`M-Pesa rejected STK push: ${data.ResponseDescription ?? 'missing checkout reference'}`);
+      throw new Error('Unable to initiate M-Pesa payment right now');
+    }
+
     return {
       providerRef: data.CheckoutRequestID,
       clientInstructions: { message: 'Check your phone and enter your M-Pesa PIN to complete the donation.' },
@@ -99,12 +111,33 @@ export class MpesaProvider implements PaymentProviderStrategy {
     const stkCallback = payload?.Body?.stkCallback;
     if (!stkCallback) throw new UnauthorizedException('Unrecognized M-Pesa callback shape');
 
+    if (
+      typeof stkCallback.CheckoutRequestID !== 'string' ||
+      !stkCallback.CheckoutRequestID ||
+      typeof stkCallback.ResultCode !== 'number' ||
+      !Number.isInteger(stkCallback.ResultCode)
+    ) {
+      throw new UnauthorizedException('Incomplete M-Pesa callback');
+    }
+
     const succeeded = stkCallback.ResultCode === 0;
+    let amountCents: number | undefined;
+    if (succeeded) {
+      const items = stkCallback.CallbackMetadata?.Item;
+      const amount = Array.isArray(items) ? items.find((item: any) => item.Name === 'Amount')?.Value : undefined;
+      const receipt = Array.isArray(items) ? items.find((item: any) => item.Name === 'MpesaReceiptNumber')?.Value : undefined;
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || typeof receipt !== 'string' || !receipt) {
+        throw new UnauthorizedException('Incomplete successful M-Pesa callback');
+      }
+      amountCents = amount * 100;
+    }
+
     return {
-      externalId: String(stkCallback.CheckoutRequestID),
-      donationProviderRef: String(stkCallback.CheckoutRequestID),
+      externalId: stkCallback.CheckoutRequestID,
+      donationProviderRef: stkCallback.CheckoutRequestID,
       status: succeeded ? 'SUCCEEDED' : 'FAILED',
       rawPayload: payload,
+      amountCents,
     };
   }
 
@@ -121,7 +154,34 @@ export class MpesaProvider implements PaymentProviderStrategy {
     );
   }
 
-  private timestamp(): string {    const d = new Date();
+  private normalizePhoneNumber(msisdn?: string): string {
+    if (!msisdn) {
+      throw new Error('A phone number (msisdn) is required to initiate an M-Pesa STK push');
+    }
+    const digits = msisdn.trim().replace(/[\s()+-]/g, '');
+    const normalized = digits.startsWith('0') ? `254${digits.slice(1)}` : digits;
+    if (!/^254[17]\d{8}$/.test(normalized)) {
+      throw new Error('Enter a valid Kenyan mobile number, such as 254712345678');
+    }
+    return normalized;
+  }
+
+  private getCallbackUrl(): string {
+    const configuredUrl = this.config.get('MPESA_CALLBACK_URL');
+    const callbackSecret = this.config.get('MPESA_CALLBACK_SECRET');
+    if (!configuredUrl || !callbackSecret) {
+      throw new Error('M-Pesa callback is not configured. Set MPESA_CALLBACK_URL and MPESA_CALLBACK_SECRET.');
+    }
+    const callbackUrl = new URL(configuredUrl);
+    if (callbackUrl.protocol !== 'https:') {
+      throw new Error('MPESA_CALLBACK_URL must use HTTPS');
+    }
+    callbackUrl.searchParams.set('token', callbackSecret);
+    return callbackUrl.toString();
+  }
+
+  private timestamp(): string {
+    const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   }
