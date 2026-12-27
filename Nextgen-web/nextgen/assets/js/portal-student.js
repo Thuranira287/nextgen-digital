@@ -30,6 +30,18 @@
       return;
     }
 
+    const roleDashboards = {
+      SUPER_ADMIN: 'portal-admin.html',
+      ADMINISTRATOR: 'portal-admin.html',
+      FINANCE: 'portal-admin.html',
+      TRAINER: 'trainer-dashboard.html',
+      VOLUNTEER: 'volunteer-dashboard.html',
+    };
+    if (roleDashboards[me.role]) {
+      window.location.href = roleDashboards[me.role];
+      return;
+    }
+
     document.getElementById('welcome-heading').textContent = `Welcome, ${me.fullName.split(' ')[0]}`;
     document.getElementById('who-line').textContent = `${me.email} · ${me.role}`;
 
@@ -511,7 +523,7 @@
             <td><code>${escapeHtml(c.verificationCode)}</code></td>
             <td>${fmtDate(c.issuedAt)}</td>
             <td>${c.revokedAt ? statusPill('FAILED') : c.status === 'ISSUED' ? statusPill('SUCCEEDED') : statusPill('PENDING')}</td>
-            <td>${c.status === 'ISSUED' ? `<a class="btn btn-ghost btn-xs" href="verify.html?code=${encodeURIComponent(c.verificationCode)}" target="_blank">Verify</a>` : '<span class="muted" style="font-size:12px;">Awaiting official sign-off</span>'}</td>
+            <td>${c.status === 'ISSUED' && !c.revokedAt ? `<a class="btn btn-primary btn-xs" href="certificate.html?code=${encodeURIComponent(c.verificationCode)}" target="_blank" rel="noopener noreferrer">Download / Print</a>` : '<span class="muted" style="font-size:12px;">Awaiting official sign-off</span>'}</td>
           </tr>`,
         )
         .join('');

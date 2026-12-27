@@ -1,4 +1,19 @@
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { CourseLevel } from '@prisma/client';
 
 export class CreateCourseDto {
@@ -37,4 +52,12 @@ export class UpdateCourseDto {
   @IsOptional() @IsInt() @Min(1) @Max(52) durationWeeks?: number;
   @IsOptional() @IsInt() @Min(0) priceCents?: number;
   @IsOptional() @IsBoolean() isPublished?: boolean;
+}
+
+export class SetCourseTrainersDto {
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  trainerIds!: string[];
 }

@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { Public, CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CoursesService } from './courses.service';
-import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+import { CreateCourseDto, SetCourseTrainersDto, UpdateCourseDto } from './dto/course.dto';
 
 @Controller('courses')
 export class CoursesController {
@@ -15,13 +15,35 @@ export class CoursesController {
     return this.coursesService.listPublished();
   }
 
+  @Roles(Role.TRAINER)
+  @Get('trainer/mine')
+  listAssigned(@CurrentUser() user: AuthenticatedUser) {
+    return this.coursesService.listAssigned(user.userId);
+  }
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Get('admin/trainers')
+  listTrainers() {
+    return this.coursesService.listTrainers();
+  }
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Patch(':id/trainers')
+  setTrainers(
+    @Param('id') id: string,
+    @Body() dto: SetCourseTrainersDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.coursesService.setTrainers(id, dto.trainerIds, user.userId);
+  }
+
   @Public()
   @Get(':slug')
   getBySlug(@Param('slug') slug: string) {
     return this.coursesService.getBySlug(slug);
   }
 
-  @Roles(Role.TRAINER, Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
   @Get('admin/all')
   listAll() {
     return this.coursesService.listAll();

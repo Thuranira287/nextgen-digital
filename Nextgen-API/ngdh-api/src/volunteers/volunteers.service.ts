@@ -29,6 +29,22 @@ export class VolunteersService {
     });
   }
 
+  findMyApplication(email: string) {
+    return this.prisma.volunteerApplication.findFirst({
+      where: { email: email.toLowerCase() },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        fullName: true,
+        role: true,
+        skills: true,
+        availability: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+  }
+
   async updateStatus(id: string, dto: UpdateApplicationStatusDto, actingUserId: string) {
     const application = await this.prisma.volunteerApplication.update({ where: { id }, data: { status: dto.status } });
     await this.audit.record({

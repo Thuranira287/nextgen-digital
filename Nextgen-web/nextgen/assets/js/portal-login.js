@@ -77,12 +77,19 @@
       try {
         const me = await window.NGDH_API.me();
         if (!me || !me.role) throw new Error('Your account role could not be loaded');
-        const staffRoles = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE', 'TRAINER'];
-        if (adminEntry && !staffRoles.includes(me.role)) {
+        const adminRoles = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE'];
+        if (adminEntry && !adminRoles.includes(me.role)) {
           showStatus(statusForm, false, 'This account does not have administrator access.');
           return false;
         }
-        window.location.href = staffRoles.includes(me.role) ? 'portal-admin.html' : 'portal-student.html';
+        const dashboardByRole = {
+          SUPER_ADMIN: 'portal-admin.html',
+          ADMINISTRATOR: 'portal-admin.html',
+          FINANCE: 'portal-admin.html',
+          TRAINER: 'trainer-dashboard.html',
+          VOLUNTEER: 'volunteer-dashboard.html',
+        };
+        window.location.href = dashboardByRole[me.role] || 'portal-student.html';
         return true;
       } catch (err) {
         showStatus(statusForm, false, `Signed in, but your dashboard could not be loaded: ${err.message || 'please try again'}`);

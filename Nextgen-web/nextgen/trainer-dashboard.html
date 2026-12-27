@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trainer Dashboard — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
+      <img src="assets/img/logo.webp" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <span class="brand-text">NextGen Digital Hub<small>Trainer Dashboard</small></span>
+    </a>
+    <div class="nav-actions">
+      <a class="btn btn-ghost" href="index.html">Main site</a>
+      <button class="btn btn-primary" id="logout-btn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<main class="portal-shell">
+  <div class="wrap">
+    <div class="portal-topbar">
+      <div>
+        <h1 id="welcome-heading">Trainer Dashboard</h1>
+        <div class="who" id="who-line">Loading your account…</div>
+      </div>
+    </div>
+    <section aria-labelledby="courses-heading">
+      <h2 id="courses-heading" style="font-size:20px;margin-bottom:8px;">My assigned courses</h2>
+      <p class="muted" style="font-size:14px;margin:0 0 20px;">Track learner progress. Once a learner completes a course, request their certificate for administrator review and digital sign-off.</p>
+      <div id="trainer-courses"><div class="spinner-row">Loading your courses…</div></div>
+    </section>
+  </div>
+</main>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/trainer-dashboard.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Volunteer Dashboard — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
+      <img src="assets/img/logo.webp" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <span class="brand-text">NextGen Digital Hub<small>Volunteer Dashboard</small></span>
+    </a>
+    <div class="nav-actions">
+      <a class="btn btn-ghost" href="index.html">Main site</a>
+      <button class="btn btn-primary" id="logout-btn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<main class="portal-shell">
+  <div class="wrap">
+    <div class="portal-topbar">
+      <div>
+        <h1 id="welcome-heading">Volunteer Dashboard</h1>
+        <div class="who" id="who-line">Loading your account…</div>
+      </div>
+    </div>
+    <div class="grid grid-2" style="align-items:start;gap:20px;">
+      <section class="card" aria-labelledby="application-heading">
+        <h2 id="application-heading" style="font-size:17px;margin-bottom:8px;">Your volunteer application</h2>
+        <div id="volunteer-application" class="muted">Loading your application…</div>
+        <a class="btn btn-ghost btn-xs" href="volunteer.html" style="margin-top:16px;">Volunteer opportunities</a>
+      </section>
+      <section class="card" aria-labelledby="volunteer-info-heading">
+        <h2 id="volunteer-info-heading" style="font-size:17px;margin-bottom:8px;">Get involved with our CBO</h2>
+        <p class="muted" style="font-size:14px;">Support digital literacy, coding, AI and cybersecurity learning in Kenyan communities. Check upcoming community events and contact the team to coordinate your volunteering.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-primary btn-xs" href="events.html">Upcoming events</a>
+          <a class="btn btn-ghost btn-xs" href="contact.html">Contact the team</a>
+        </div>
+      </section>
+    </div>
+    <section style="margin-top:28px;" aria-labelledby="events-heading">
+      <h2 id="events-heading" style="font-size:20px;margin-bottom:14px;">Upcoming community events</h2>
+      <div class="grid grid-3" id="volunteer-events"><div class="spinner-row">Loading events…</div></div>
+    </section>
+  </div>
+</main>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/volunteer-dashboard.js" defer></script>
+</body>
+</html>

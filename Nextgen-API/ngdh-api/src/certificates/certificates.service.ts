@@ -17,6 +17,9 @@ export class CertificatesService {
 
     const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
     if (!enrollment) throw new NotFoundException('Enrollment not found');
+    if (enrollment.status !== 'COMPLETED' || enrollment.progressPct < 100) {
+      throw new BadRequestException('The learner must complete the course before a certificate can be requested');
+    }
 
     const code = this.generateVerificationCode();
     // A certificate is created in PENDING_APPROVAL — it exists and is
@@ -56,7 +59,10 @@ export class CertificatesService {
   async listPendingApproval() {
     return this.prisma.certificate.findMany({
       where: { status: 'PENDING_APPROVAL' },
-      include: { user: { select: { fullName: true, email: true } }, enrollment: { include: { course: true } } },
+      include: {
+        user: { select: { fullName: true, email: true } },
+        enrollment: { include: { course: true } },
+      },
       orderBy: { issuedAt: 'asc' },
     });
   }
@@ -77,6 +83,9 @@ export class CertificatesService {
     if (!certificate) throw new NotFoundException('Certificate not found');
     if (certificate.status !== 'PENDING_APPROVAL') {
       throw new BadRequestException(`Certificate is already ${certificate.status.toLowerCase()}`);
+    }
+    if (certificate.enrollment.status !== 'COMPLETED' || certificate.enrollment.progressPct < 100) {
+      throw new BadRequestException('The learner must complete the course before a certificate can be signed');
     }
 
     const privateKey = this.config.get<string>('CERT_SIGNING_PRIVATE_KEY');

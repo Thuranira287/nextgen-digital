@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const STAFF_ROLES = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE', 'TRAINER'];
+  const STAFF_ROLES = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE'];
   const ALL_ROLES = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE', 'TRAINER', 'VOLUNTEER', 'STUDENT', 'PARENT', 'CORPORATE_PARTNER', 'GUEST'];
 
   const fmtKes = (cents) => `KES ${(cents / 100).toLocaleString()}`;
@@ -33,7 +33,8 @@
       return;
     }
     if (!STAFF_ROLES.includes(me.role)) {
-      window.location.href = 'portal-student.html';
+      window.location.href =
+        me.role === 'TRAINER' ? 'trainer-dashboard.html' : me.role === 'VOLUNTEER' ? 'volunteer-dashboard.html' : 'portal-student.html';
       return;
     }
     currentRole = me.role;
@@ -60,34 +61,33 @@
     if (me.role !== 'SUPER_ADMIN') {
       document.querySelector('[data-tab="users"]')?.remove();
     }
-    if (!isAdmin) {
-      document.querySelector('[data-tab="events"]')?.remove();
-      document.querySelector('[data-panel="events"]')?.remove();
-      document.querySelector('[data-tab="team"]')?.remove();
-      document.querySelector('[data-panel="team"]')?.remove();
-    }
-
-    wireCourseForm();
     if (isAdmin) {
+      wireCourseForm();
+      wireTrainerAssignmentForm();
       wireEventForm();
       wireStaffInviteForm();
       loadEvents();
+      wireProgressForm();
+      wireRevokeForm();
+      wireBlogForm();
+      wireDigestButtons();
+      wireSettingsForm();
+      wireLmsForms();
+      wireCampaigns();
+      loadCourses();
+      loadPendingCertificates();
+      loadContact();
+      loadVolunteers();
+      loadNewsletter();
+      loadBlogPosts();
+    } else {
+      for (const tabName of ['courses', 'events', 'lms', 'enrollments', 'certificates', 'blog', 'contact', 'volunteers', 'newsletter', 'campaigns', 'users', 'team', 'settings']) {
+        document.querySelector(`[data-tab="${tabName}"]`)?.remove();
+        document.querySelector(`[data-panel="${tabName}"]`)?.remove();
+      }
     }
-    wireProgressForm();
-    wireRevokeForm();
-    wireBlogForm();
-    wireDigestButtons();
-    wireSettingsForm();
-    wireLmsForms();
-    wireCampaigns();
     loadAnalytics();
-    loadCourses();
-    loadPendingCertificates();
     loadDonations();
-    loadContact();
-    loadVolunteers();
-    loadNewsletter();
-    loadBlogPosts();
     if (me.role === 'SUPER_ADMIN') loadUsers();
   }
 
@@ -95,16 +95,19 @@
   async function loadAnalytics() {
     try {
       const overview = await window.NGDH_API.analyticsOverview();
-      const allStats = document.querySelectorAll('.stat-mini-row .stat-mini b');
-      allStats[0].textContent = overview.users.total;
-      allStats[1].textContent = overview.users.newLast30Days;
-      allStats[2].textContent = overview.enrollments.byStatus.ACTIVE || 0;
-      allStats[3].textContent = overview.certificates.totalIssued;
-      allStats[4].textContent = overview.donations.totalSucceeded;
-      allStats[5].textContent = fmtKes(overview.donations.totalAmountCents);
+      document.getElementById('analytics-total-users').textContent = overview.users.total;
+      document.getElementById('analytics-new-users').textContent = overview.users.newLast30Days;
+      document.getElementById('analytics-active-enrollments').textContent = overview.enrollments.byStatus.ACTIVE || 0;
+      document.getElementById('analytics-issued-certificates').textContent = overview.certificates.totalIssued;
+      document.querySelector('#analytics-stats + .stat-mini-row .stat-mini:nth-child(1) b').textContent = overview.donations.totalSucceeded;
+      document.querySelector('#analytics-stats + .stat-mini-row .stat-mini:nth-child(2) b').textContent = fmtKes(overview.donations.totalAmountCents);
       document.getElementById('analytics-roles').textContent = Object.entries(overview.users.byRole)
         .map(([role, count]) => `${role}: ${count}`)
         .join(' · ') || '—';
+      document.getElementById('analytics-courses').textContent = `${overview.courses.published} / ${overview.courses.total}`;
+      document.getElementById('analytics-upcoming-events').textContent = overview.events.upcoming;
+      document.getElementById('analytics-pending-certificates').textContent = overview.certificates.pendingApproval;
+      document.getElementById('analytics-volunteers').textContent = `${overview.volunteers.activeAccounts} / ${overview.volunteers.applications}`;
     } catch (err) {
       console.error('Failed to load analytics overview', err);
     }
@@ -221,6 +224,59 @@
       });
     } catch (err) {
       loading.textContent = 'Could not load courses: ' + err.message;
+    }
+  }
+
+  function wireTrainerAssignmentForm() {
+    const form = document.getElementById('trainer-assignment-form');
+    const courseSelect = form.elements.courseId;
+    const trainerSelect = form.elements.trainerIds;
+    const status = form.querySelector('.form-status');
+    let courses = [];
+
+    Promise.all([window.NGDH_API.listAllCourses(), window.NGDH_API.listTrainers()])
+      .then(([loadedCourses, trainers]) => {
+        courses = loadedCourses;
+        courseSelect.replaceChildren(...courses.map((course) => new Option(course.title, course.id)));
+        trainerSelect.replaceChildren(
+          ...trainers.map((trainer) => new Option(`${trainer.fullName} · ${trainer.email}`, trainer.id)),
+        );
+        if (!trainers.length) {
+          status.textContent = 'Invite trainers from Team invitations before assigning courses.';
+          status.className = 'form-status show';
+        }
+        syncAssignedTrainers();
+      })
+      .catch((err) => {
+        status.textContent = `Could not load courses or trainers: ${err.message}`;
+        status.className = 'form-status show err';
+      });
+
+    courseSelect.addEventListener('change', syncAssignedTrainers);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        const selectedTrainerIds = Array.from(trainerSelect.selectedOptions, (option) => option.value);
+        await window.NGDH_API.setCourseTrainers(courseSelect.value, selectedTrainerIds);
+        status.textContent = 'Trainer assignments saved.';
+        status.className = 'form-status show ok';
+        courses = await window.NGDH_API.listAllCourses();
+        syncAssignedTrainers();
+      } catch (err) {
+        status.textContent = `Could not save trainer assignments: ${err.message}`;
+        status.className = 'form-status show err';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function syncAssignedTrainers() {
+      const course = courses.find((item) => item.id === courseSelect.value);
+      if (!course) return;
+      const assigned = new Set((course.trainers || []).map((trainer) => trainer.id));
+      for (const option of trainerSelect.options) option.selected = assigned.has(option.value);
     }
   }
 
@@ -593,9 +649,10 @@
           (c) => `<tr>
             <td>${escapeHtml(c.user.fullName)}<br><span class="muted" style="font-size:11.5px;">${escapeHtml(c.user.email)}</span></td>
             <td>${escapeHtml(c.enrollment.course.title)}</td>
+            <td>${c.enrollment.progressPct}%</td>
             <td><code>${escapeHtml(c.verificationCode)}</code></td>
             <td>${fmtDate(c.issuedAt)}</td>
-            <td><button class="btn btn-primary btn-xs" data-approve="${c.id}">Approve &amp; Sign</button></td>
+            <td><button class="btn btn-primary btn-xs" data-approve="${c.id}">Verify &amp; Sign</button></td>
           </tr>`,
         )
         .join('');
@@ -606,14 +663,14 @@
           const signatoryTitle = prompt('Your title (e.g. "Programme Director")?');
           if (!signatoryTitle) return;
           btn.disabled = true;
-          btn.textContent = 'Signing…';
+          btn.textContent = 'Verifying & signing…';
           try {
             await window.NGDH_API.approveCertificate(btn.getAttribute('data-approve'), signatoryName, signatoryTitle);
             loadPendingCertificates();
           } catch (err) {
             alert(err.message);
             btn.disabled = false;
-            btn.textContent = 'Approve & Sign';
+            btn.textContent = 'Verify & Sign';
           }
         });
       });

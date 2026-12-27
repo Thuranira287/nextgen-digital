@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CertificatesService } from '../certificates/certificates.service';
@@ -62,10 +68,15 @@ export class EnrollmentsService {
     });
   }
 
-  /** Only the assigned trainer or an admin may update progress — enforced at the controller via role, and ownership checked here for trainers. */
-  async updateProgress(enrollmentId: string, progressPct: number, actingUserId: string) {
-    const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+  async updateProgress(enrollmentId: string, progressPct: number, actingUserId: string, actingRole: string) {
+    const enrollment = await this.prisma.enrollment.findUnique({
+      where: { id: enrollmentId },
+      include: { course: { include: { trainers: { select: { id: true } } } } },
+    });
     if (!enrollment) throw new NotFoundException('Enrollment not found');
+    if (actingRole === 'TRAINER' && !enrollment.course.trainers.some((trainer) => trainer.id === actingUserId)) {
+      throw new ForbiddenException('You can only manage learners in your assigned courses');
+    }
 
     const data: { progressPct: number; status?: 'COMPLETED'; completedAt?: Date } = { progressPct };
     if (progressPct >= 100) {
@@ -83,11 +94,22 @@ export class EnrollmentsService {
       metadata: { progressPct },
     });
 
-    if (progressPct >= 100) {
-      await this.certificates.issueForEnrollment(enrollmentId, actingUserId);
-    }
-
     return updated;
+  }
+
+  async requestCertificate(enrollmentId: string, trainerId: string) {
+    const enrollment = await this.prisma.enrollment.findUnique({
+      where: { id: enrollmentId },
+      include: { course: { include: { trainers: { select: { id: true } } } } },
+    });
+    if (!enrollment) throw new NotFoundException('Enrollment not found');
+    if (!enrollment.course.trainers.some((trainer) => trainer.id === trainerId)) {
+      throw new ForbiddenException('You can only request certificates for your assigned courses');
+    }
+    if (enrollment.status !== 'COMPLETED' || enrollment.progressPct < 100) {
+      throw new BadRequestException('The learner must complete the course before a certificate can be requested');
+    }
+    return this.certificates.issueForEnrollment(enrollmentId, trainerId);
   }
 
   async withdraw(enrollmentId: string, userId: string) {

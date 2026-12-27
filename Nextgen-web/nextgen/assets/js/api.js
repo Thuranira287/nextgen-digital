@@ -178,6 +178,9 @@
     myCertificates() {
       return request('/certificates/me');
     },
+    myVolunteerApplication() {
+      return request('/volunteers/me');
+    },
     myDonations() {
       return request('/donations/me');
     },
@@ -205,6 +208,15 @@
     listAllCourses() {
       return request('/courses/admin/all');
     },
+    listMyTrainerCourses() {
+      return request('/courses/trainer/mine');
+    },
+    listTrainers() {
+      return request('/courses/admin/trainers');
+    },
+    setCourseTrainers(id, trainerIds) {
+      return request(`/courses/${encodeURIComponent(id)}/trainers`, { method: 'PATCH', body: { trainerIds } });
+    },
     createCourse(payload) {
       return request('/courses', { method: 'POST', body: payload });
     },
@@ -222,6 +234,9 @@
     },
     updateEnrollmentProgress(id, progressPct) {
       return request(`/enrollments/${id}/progress`, { method: 'PATCH', body: { progressPct } });
+    },
+    requestEnrollmentCertificate(id) {
+      return request(`/enrollments/${id}/certificate-request`, { method: 'POST' });
     },
     revokeCertificate(id, reason) {
       return request(`/certificates/${id}/revoke`, { method: 'PATCH', body: { reason } });

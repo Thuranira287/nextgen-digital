@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Course Certificate — NextGen Digital Hub</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
+<link rel="stylesheet" href="assets/css/style.css" />
+<style>
+  body { background: #f3f5f8; }
+  .certificate-wrap { max-width: 1000px; margin: 32px auto; padding: 20px; }
+  .certificate-sheet { min-height: 620px; border: 12px double #c49a36; padding: 54px 64px; background: #fff; color: #17243b; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  .certificate-sheet h1 { font-size: clamp(32px, 5vw, 52px); margin: 10px 0 28px; color: #0a1a3c; }
+  .certificate-recipient { font-size: clamp(26px, 4vw, 40px); font-weight: 700; border-bottom: 1px solid #c49a36; display: inline-block; padding: 0 16px 8px; margin: 16px 0; }
+  .certificate-course { font-size: 24px; font-weight: 600; margin: 6px 0 28px; }
+  .certificate-details { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-top: 40px; font-size: 13px; }
+  .certificate-signature { border-top: 1px solid #17243b; padding-top: 8px; min-width: 210px; }
+  .certificate-qr { width: 100px; height: 100px; object-fit: contain; }
+  .certificate-actions { display: flex; justify-content: center; gap: 12px; margin: 20px 0; }
+  @media (max-width: 640px) {
+    .certificate-sheet { min-height: 540px; padding: 32px 20px; border-width: 8px; }
+    .certificate-details { flex-direction: column; align-items: center; }
+    .certificate-signature { min-width: 180px; }
+  }
+  @media print {
+    @page { size: landscape; margin: 12mm; }
+    body { background: #fff !important; }
+    .certificate-wrap { max-width: none; margin: 0; padding: 0; }
+    .certificate-actions, #certificate-status { display: none !important; }
+    .certificate-sheet { min-height: 175mm; border-width: 10px; padding: 30px 52px; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="certificate-wrap">
+  <div class="certificate-actions">
+    <button class="btn btn-primary" id="download-certificate" type="button" disabled>Download / Print certificate</button>
+    <a class="btn btn-ghost" href="portal-student.html">Back to dashboard</a>
+  </div>
+  <div class="form-status" id="certificate-status" role="status" aria-live="polite">Checking certificate authenticity…</div>
+  <article class="certificate-sheet" id="certificate-sheet" aria-label="Course completion certificate" style="display:none;">
+    <img src="assets/img/logo.webp" alt="NextGen Digital Hub" width="120" height="120" style="object-fit:contain;align-self:center;" />
+    <p style="font-size:14px;letter-spacing:.18em;text-transform:uppercase;margin:20px 0 0;">Certificate of Completion</p>
+    <h1>Presented to</h1>
+    <div class="certificate-recipient" id="certificate-recipient"></div>
+    <p style="margin:12px 0 4px;">for successfully completing</p>
+    <div class="certificate-course" id="certificate-course"></div>
+    <p id="certificate-issued"></p>
+    <div class="certificate-details">
+      <div class="certificate-signature"><strong id="certificate-signatory"></strong><br /><span id="certificate-title"></span></div>
+      <div><img class="certificate-qr" id="certificate-qr" alt="QR code for online certificate verification" /><br /><code id="certificate-code"></code></div>
+      <div class="certificate-signature">Verified digital certificate<br /><span>NextGen Digital Hub</span></div>
+    </div>
+  </article>
+  <p class="muted text-center" id="pdf-hint" style="display:none;">Choose “Save as PDF” in your browser’s print dialog to download a PDF copy.</p>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/certificate-page.js" defer></script>
+</body>
+</html>

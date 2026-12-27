@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
@@ -27,7 +28,61 @@ export class CoursesService {
 
   /** Admin/trainer view — includes unpublished drafts. */
   async listAll() {
-    return this.prisma.course.findMany({ orderBy: { createdAt: 'desc' } });
+    return this.prisma.course.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { trainers: { select: { id: true, fullName: true, email: true } } },
+    });
+  }
+
+  listAssigned(trainerId: string) {
+    return this.prisma.course.findMany({
+      where: { trainers: { some: { id: trainerId } } },
+      orderBy: { title: 'asc' },
+      include: {
+        enrollments: {
+          where: { status: { in: ['ACTIVE', 'COMPLETED'] } },
+          orderBy: { enrolledAt: 'desc' },
+          include: {
+            user: { select: { id: true, fullName: true, email: true } },
+            certificate: { select: { id: true, status: true, verificationCode: true } },
+          },
+        },
+      },
+    });
+  }
+
+  async listTrainers() {
+    return this.prisma.user.findMany({
+      where: { role: Role.TRAINER, isActive: true },
+      select: { id: true, fullName: true, email: true },
+      orderBy: { fullName: 'asc' },
+    });
+  }
+
+  async setTrainers(courseId: string, trainerIds: string[], actingUserId: string) {
+    const course = await this.prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+    if (!course) throw new NotFoundException('Course not found');
+    const validTrainers = await this.prisma.user.findMany({
+      where: { id: { in: trainerIds }, role: Role.TRAINER, isActive: true },
+      select: { id: true },
+    });
+    if (validTrainers.length !== trainerIds.length) {
+      throw new BadRequestException('Every assigned user must be an active trainer');
+    }
+
+    const updated = await this.prisma.course.update({
+      where: { id: courseId },
+      data: { trainers: { set: trainerIds.map((id) => ({ id })) } },
+      include: { trainers: { select: { id: true, fullName: true, email: true } } },
+    });
+    await this.audit.record({
+      userId: actingUserId,
+      action: 'course.trainers.assigned',
+      entityType: 'Course',
+      entityId: courseId,
+      metadata: { trainerIds },
+    });
+    return updated;
   }
 
   async create(dto: CreateCourseDto, actingUserId: string) {

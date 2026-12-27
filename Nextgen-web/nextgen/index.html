@@ -16,6 +16,7 @@
 <meta property="og:description" content="NextGen Digital Hub is a Community-Based Organization in Kenya empowering youth through free and affordable digital literacy, coding, AI literacy, and cybersecurity training." />
 <meta property="og:url" content="https://nextgendigitalhub.org/index.html" />
 <meta property="og:image" content="https://nextgendigitalhub.org/assets/img/icon-512.png" />
+<meta property="og:image:alt" content="NextGen Digital Hub logo" />
 <meta property="og:locale" content="en_KE" />
 
 <!-- X Card -->
@@ -23,6 +24,7 @@
 <meta name="twitter:title" content="NextGen Digital Hub — Digital Literacy, Coding & AI Skills for Kenyan Youth" />
 <meta name="twitter:description" content="NextGen Digital Hub is a Community-Based Organization in Kenya empowering youth through free and affordable digital literacy, coding, AI literacy, and cybersecurity training." />
 <meta name="twitter:image" content="https://nextgendigitalhub.org/assets/img/icon-512.png" />
+<meta name="twitter:image:alt" content="NextGen Digital Hub logo" />
 
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png" />
 <link rel="apple-touch-icon" href="assets/img/icon-180.png" />
@@ -32,8 +34,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/css/style.css" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org", "logo": "https://nextgendigitalhub.org/assets/img/logo.png", "description": "A Community-Based Organization empowering Kenyan youth through digital literacy, coding, AI literacy, and cybersecurity education.", "address": {"@type": "PostalAddress", "addressLocality": "Nairobi", "addressCountry": "KE"}, "sameAs": ["https://facebook.com", "https://x.com", "https://instagram.com", "https://linkedin.com"]}</script>
-
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org", "logo": "https://nextgendigitalhub.org/assets/img/logo.webp", "description": "A Community-Based Organization empowering Kenyan youth through digital literacy, coding, AI literacy, and cybersecurity education.", "address": {"@type": "PostalAddress", "addressLocality": "Nairobi", "addressCountry": "KE"}, "sameAs": ["https://www.facebook.com/share/19Ab66EnrE/"]}, {"@type": "WebSite", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org", "inLanguage": "en-KE"}]}</script>
+<script src="assets/js/events-page.js" defer></script>
 </head>
 <body>
 
@@ -41,7 +43,7 @@
 <header class="site-header">
   <div class="wrap nav-row">
     <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
-      <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <img src="assets/img/logo.webp" alt="NextGen Digital Hub logo" width="40" height="40" />
       <span class="brand-text">NextGen Digital Hub<small>Learn · Innovate · Empower</small></span>
     </a>
     <nav aria-label="Primary">
@@ -111,7 +113,7 @@
     </div>
     <div class="hero-art reveal in" style="transition-delay:.1s">
       <div class="disc"></div>
-      <img src="assets/img/logo.png" alt="NextGen Digital Hub emblem" width="440" height="440" />
+      <img src="assets/img/logo.webp" alt="NextGen Digital Hub emblem" width="440" height="440" fetchpriority="high" />
       <div class="pixels" aria-hidden="true">
         <i style="top:8%;left:12%;--dx:-30px;--dy:-20px;animation-delay:.2s"></i>
         <i style="top:20%;left:80%;--dx:30px;--dy:-15px;animation-delay:.35s"></i>
@@ -234,26 +236,7 @@
       <span class="eyebrow">Upcoming</span>
       <h2>Events &amp; community sessions</h2>
     </div>
-    <div class="grid grid-3">
-      <div class="card reveal">
-        <span class="tag">Workshop</span>
-        <h3>Intro to AI Tools for Job Seekers</h3>
-        <p>A free half-day session on using AI tools responsibly for job hunting and productivity.</p>
-        <div class="meta"><span>Sep 6, 2026</span><span>Nairobi Hub</span></div>
-      </div>
-      <div class="card reveal" style="transition-delay:.05s">
-        <span class="tag">Bootcamp</span>
-        <h3>Weekend Coding Bootcamp — Cohort 12</h3>
-        <p>An intensive two-day introduction to web development for absolute beginners.</p>
-        <div class="meta"><span>Sep 20–21, 2026</span><span>Kisumu Satellite</span></div>
-      </div>
-      <div class="card reveal" style="transition-delay:.1s">
-        <span class="tag">Community</span>
-        <h3>Cyber Safety Day for Parents &amp; Teachers</h3>
-        <p>Practical guidance for keeping young people safe online, run with local schools.</p>
-        <div class="meta"><span>Oct 3, 2026</span><span>Kiguma Secondary School</span></div>
-      </div>
-    </div>
+    <div class="grid grid-3" id="homepage-events"><div class="spinner-row">Loading upcoming events…</div></div>
     <div class="text-center" style="margin-top:36px;">
       <a class="btn btn-primary" href="events.html">See full events calendar</a>
     </div>
@@ -284,17 +267,14 @@
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
-          <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="36" height="36" />
+          <img src="assets/img/logo.webp" alt="NextGen Digital Hub logo" width="36" height="36" />
           <span>NextGen Digital Hub</span>
         </div>
         <p style="color:rgba(255,255,255,.6);font-size:14px;max-width:32ch;">
           Empowering Kenyan youth with digital literacy, coding, AI, and cybersecurity skills for the careers of tomorrow.
         </p>
         <div class="social-row">
-          <a href="https://facebook.com" aria-label="Facebook" rel="noopener" target="_blank">f</a>
-          <a href="https://x.com" aria-label="X (Twitter)" rel="noopener" target="_blank">𝕏</a>
-          <a href="https://instagram.com" aria-label="Instagram" rel="noopener" target="_blank">ig</a>
-          <a href="https://linkedin.com" aria-label="LinkedIn" rel="noopener" target="_blank">in</a>
+          <a href="https://www.facebook.com/share/19Ab66EnrE/" aria-label="NextGen Digital Hub on Facebook" rel="noopener noreferrer" target="_blank">f</a>
         </div>
       </div>
       <div class="footer-col"><h5>Programs</h5><ul><li><a href="programs.html#digital-literacy">Digital Literacy</a></li><li><a href="programs.html#coding-academy">Coding Academy</a></li><li><a href="programs.html#ai-literacy">AI Literacy</a></li><li><a href="programs.html#cybersecurity">Cybersecurity Training</a></li></ul></div>

@@ -26,7 +26,13 @@ export class EnrollmentsController {
     @Body() dto: UpdateProgressDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.enrollmentsService.updateProgress(id, dto.progressPct, user.userId);
+    return this.enrollmentsService.updateProgress(id, dto.progressPct, user.userId, user.role);
+  }
+
+  @Roles(Role.TRAINER)
+  @Post(':id/certificate-request')
+  requestCertificate(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.enrollmentsService.requestCertificate(id, user.userId);
   }
 
   @Delete(':id')

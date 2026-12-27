@@ -18,6 +18,12 @@ export class VolunteersController {
     return this.volunteersService.create(dto, req.ip);
   }
 
+  @Roles(Role.VOLUNTEER)
+  @Get('me')
+  myApplication(@CurrentUser() user: AuthenticatedUser) {
+    return this.volunteersService.findMyApplication(user.email);
+  }
+
   @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
   @Get()
   list(@Query('status') status?: string) {

@@ -40,7 +40,12 @@ describe('CertificatesService', () => {
   describe('issueForEnrollment', () => {
     it('creates a certificate as PENDING_APPROVAL — never immediately valid without a human sign-off', async () => {
       prisma.certificate.findUnique.mockResolvedValue(null);
-      prisma.enrollment.findUnique.mockResolvedValue({ id: 'e1', userId: 'u1' });
+      prisma.enrollment.findUnique.mockResolvedValue({
+        id: 'e1',
+        userId: 'u1',
+        status: 'COMPLETED',
+        progressPct: 100,
+      });
       prisma.certificate.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'c1', ...data }));
 
       const cert = await service.issueForEnrollment('e1', 'admin1');
@@ -58,6 +63,14 @@ describe('CertificatesService', () => {
       expect(cert).toBe(existing);
       expect(prisma.certificate.create).not.toHaveBeenCalled();
     });
+
+    it('refuses to create a pending certificate before course completion', async () => {
+      prisma.certificate.findUnique.mockResolvedValue(null);
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'e1', userId: 'u1', status: 'ACTIVE', progressPct: 90 });
+
+      await expect(service.issueForEnrollment('e1', 'trainer1')).rejects.toThrow(/must complete the course/);
+      expect(prisma.certificate.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('approve (official sign-off)', () => {
@@ -68,6 +81,23 @@ describe('CertificatesService', () => {
       await expect(service.approve('c1', 'Jane Director', 'Programme Director', 'admin1')).rejects.toThrow(/already issued/);
     });
 
+    it('refuses to sign a pending certificate if the learner is no longer complete', async () => {
+      prisma.certificate.findUnique.mockResolvedValue({
+        id: 'c1',
+        status: 'PENDING_APPROVAL',
+        enrollment: {
+          status: 'ACTIVE',
+          progressPct: 90,
+          course: { title: 'Coding Academy' },
+        },
+      });
+
+      await expect(service.approve('c1', 'Jane Director', 'Programme Director', 'admin1')).rejects.toThrow(
+        /must complete the course/,
+      );
+      expect(prisma.certificate.update).not.toHaveBeenCalled();
+    });
+
     it('produces a real, independently-verifiable Ed25519 signature and flips status to ISSUED', async () => {
       const cert = {
         id: 'c1',
@@ -75,7 +105,11 @@ describe('CertificatesService', () => {
         verificationCode: 'NGDH-2026-AAAAAAAAAAAA',
         status: 'PENDING_APPROVAL',
         issuedAt: new Date('2026-01-01'),
-        enrollment: { course: { title: 'Coding Academy' } },
+        enrollment: {
+          status: 'COMPLETED',
+          progressPct: 100,
+          course: { title: 'Coding Academy' },
+        },
       };
       prisma.certificate.findUnique.mockResolvedValue(cert);
       prisma.certificate.update.mockImplementation(({ data }: any) => Promise.resolve({ ...cert, ...data }));

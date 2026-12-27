@@ -14,7 +14,7 @@
 <header class="site-header">
   <div class="wrap nav-row">
     <a class="brand" href="index.html" aria-label="NextGen Digital Hub — home">
-      <img src="assets/img/logo.png" alt="NextGen Digital Hub logo" width="40" height="40" />
+      <img src="assets/img/logo.webp" alt="NextGen Digital Hub logo" width="40" height="40" />
       <span class="brand-text">NextGen Digital Hub<small>Admin Console</small></span>
     </a>
     <div class="nav-actions">
@@ -55,15 +55,21 @@
     <!-- Analytics -->
     <section class="portal-panel active" data-panel="analytics">
       <div class="stat-mini-row" id="analytics-stats">
-        <div class="stat-mini"><b>—</b><span>Total users</span></div>
-        <div class="stat-mini"><b>—</b><span>New (30 days)</span></div>
-        <div class="stat-mini"><b>—</b><span>Active enrollments</span></div>
-        <div class="stat-mini"><b>—</b><span>Certificates issued</span></div>
+        <div class="stat-mini"><b id="analytics-total-users">—</b><span>Total users</span></div>
+        <div class="stat-mini"><b id="analytics-new-users">—</b><span>New (30 days)</span></div>
+        <div class="stat-mini"><b id="analytics-active-enrollments">—</b><span>Active enrollments</span></div>
+        <div class="stat-mini"><b id="analytics-issued-certificates">—</b><span>Certificates issued</span></div>
       </div>
       <div class="stat-mini-row">
         <div class="stat-mini"><b>—</b><span>Donations succeeded</span></div>
         <div class="stat-mini"><b>—</b><span>Total raised (KES)</span></div>
         <div class="stat-mini" style="grid-column:span 2;"><b id="analytics-roles">—</b><span>Users by role</span></div>
+      </div>
+      <div class="stat-mini-row">
+        <div class="stat-mini"><b id="analytics-courses">—</b><span>Published / total courses</span></div>
+        <div class="stat-mini"><b id="analytics-upcoming-events">—</b><span>Upcoming events</span></div>
+        <div class="stat-mini"><b id="analytics-pending-certificates">—</b><span>Certificates awaiting review</span></div>
+        <div class="stat-mini"><b id="analytics-volunteers">—</b><span>Active volunteers / applications</span></div>
       </div>
       <h3 style="font-size:15px;margin:24px 0 14px;">Donations by month (last 12 months)</h3>
       <div class="data-table-wrap"><div class="spinner-row" id="trend-loading">Loading…</div><table class="data-table" id="trend-table" style="display:none;">
@@ -88,6 +94,16 @@
           </div>
           <div class="field"><label>Price (KES, 0 = free)</label><input name="priceKes" type="number" min="0" value="0" /></div>
           <button class="btn btn-primary" type="submit" style="width:fit-content;">Create course</button>
+          <div class="form-status" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+      <div class="card" style="margin-bottom:20px;max-width:760px;">
+        <h3 style="font-size:15px;margin-bottom:8px;">Assign trainers to a course</h3>
+        <p class="muted" style="font-size:13px;margin:0 0 14px;">Assigned trainers can manage learner progress and request certificates for their completed courses.</p>
+        <form id="trainer-assignment-form" class="form-grid">
+          <div class="field"><label>Course</label><select name="courseId" required></select></div>
+          <div class="field"><label>Trainers</label><select name="trainerIds" multiple size="5"></select><div class="hint">Use Ctrl or Command to select multiple trainers. Clear all selections to remove assignments.</div></div>
+          <button class="btn btn-primary" type="submit" style="width:fit-content;">Save trainer assignments</button>
           <div class="form-status" role="status" aria-live="polite"></div>
         </form>
       </div>
@@ -168,7 +184,7 @@
 
     <!-- Enrollments -->
     <section class="portal-panel" data-panel="enrollments">
-      <p class="muted" style="font-size:13.5px;">Update a learner's progress by their enrollment ID (visible on their profile / your records). Reaching 100% automatically issues a certificate.</p>
+      <p class="muted" style="font-size:13.5px;">Update learner progress. Trainers request a certificate after completion; an administrator then reviews and signs it.</p>
       <div class="card" style="margin-bottom:20px;">
         <form id="progress-form" class="field-row" style="align-items:flex-end;">
           <div class="field"><label>Enrollment ID</label><input name="enrollmentId" required /></div>
@@ -181,10 +197,10 @@
 
     <!-- Certificates -->
     <section class="portal-panel" data-panel="certificates">
-      <p class="muted" style="font-size:13.5px;">A certificate is created automatically when a learner reaches 100% progress, but is not valid until an official signs off — this is where that happens. Approving generates a real cryptographic (Ed25519) signature; nothing here is cosmetic.</p>
+      <p class="muted" style="font-size:13.5px;">Trainers request certificates for completed learners. Review the learner and course details before approval; sign-off applies an independently verifiable Ed25519 signature.</p>
       <h3 style="font-size:15px;margin-bottom:14px;">Awaiting sign-off</h3>
       <div class="data-table-wrap" style="margin-bottom:24px;"><div class="spinner-row" id="pending-certs-loading">Loading…</div><table class="data-table" id="pending-certs-table" style="display:none;">
-        <thead><tr><th>Recipient</th><th>Course</th><th>Verification code</th><th>Requested</th><th></th></tr></thead>
+        <thead><tr><th>Recipient</th><th>Course</th><th>Progress</th><th>Verification code</th><th>Requested</th><th></th></tr></thead>
         <tbody id="pending-certs-body"></tbody>
       </table></div>
       <h3 style="font-size:15px;margin-bottom:14px;">Revoke a certificate</h3>
