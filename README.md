@@ -50,11 +50,13 @@ Before seeding, set `SEED_ADMIN_EMAIL` and a unique
 creates or promotes that account, verifies its email, and synchronizes its
 password with the configured value.
 
-To send verification and other transactional email, configure
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and
-`SMTP_FROM` in `.env`. Set `EMAIL_VERIFICATION_URL` to the login page URL
-ending in `?verifyEmail=`. Without SMTP credentials, the API logs email
-instead of delivering it.
+For Resend delivery, set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and
+`EMAIL_SENDER` to an address from a verified Resend domain in `.env` or
+Render's environment settings. Alternatively set `EMAIL_PROVIDER=smtp` and
+configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,
+and `SMTP_FROM`. Set `EMAIL_VERIFICATION_URL` to the login page URL ending
+in `?verifyEmail=`. Without configured delivery credentials, the API logs
+email instead of delivering it.
 
 ### 3. Install and migrate
 

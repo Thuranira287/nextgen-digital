@@ -116,8 +116,6 @@
         await redirectByRole(loginForm);
       } catch (err) {
         showStatus(loginForm, false, err.message || 'Login failed');
-        const resendBtn = document.getElementById('resend-verification-btn');
-        resendBtn.style.display = err.message === 'Email address is not verified' ? '' : 'none';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Log in';
@@ -153,7 +151,11 @@
     document.getElementById('resend-verification-btn').addEventListener('click', async () => {
       const btn = document.getElementById('resend-verification-btn');
       const email = loginForm.email.value.trim();
-      if (!email) return;
+      if (!email) {
+        showStatus(loginForm, false, 'Enter your email address first.');
+        loginForm.email.focus();
+        return;
+      }
       btn.disabled = true;
       btn.textContent = 'Sending…';
       try {
@@ -182,7 +184,10 @@
         });
         showStatus(registerForm, true, `Account created for ${result.email}. Check your email and verify your address before logging in.`);
       } catch (err) {
-        showStatus(registerForm, false, err.message || 'Registration failed');
+        const message = err.status === 503
+          ? 'Your account was created, but the verification email could not be sent. Go to Log In and use Resend verification email.'
+          : err.message || 'Registration failed';
+        showStatus(registerForm, false, message);
         btn.disabled = false;
         btn.textContent = 'Create account';
       }

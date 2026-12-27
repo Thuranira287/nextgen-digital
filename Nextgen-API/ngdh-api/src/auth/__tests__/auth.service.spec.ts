@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuthService } from '../auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,6 +12,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let prisma: any;
   let audit: any;
+  let emailProvider: { send: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -21,6 +22,7 @@ describe('AuthService', () => {
       $transaction: jest.fn((operations: any[]) => Promise.all(operations)),
     };
     audit = { record: jest.fn() };
+    emailProvider = { send: jest.fn().mockResolvedValue(undefined) };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -46,7 +48,7 @@ describe('AuthService', () => {
             getOrThrow: (key: string) => 'test-secret',
           },
         },
-        { provide: EMAIL_PROVIDER, useValue: { send: jest.fn().mockResolvedValue(undefined) } },
+        { provide: EMAIL_PROVIDER, useValue: emailProvider },
       ],
     }).compile();
 
@@ -74,6 +76,19 @@ describe('AuthService', () => {
       // Confirm the stored hash actually verifies against the original password
       const valid = await argon2.verify(createCall.data.passwordHash, 'Password123');
       expect(valid).toBe(true);
+    });
+
+    it('reports verification delivery failures instead of claiming registration succeeded', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'u1', ...data }));
+      emailProvider.send.mockRejectedValue(new Error('Resend rejected the request'));
+
+      await expect(
+        service.register({ email: 'new@example.com', fullName: 'New User', password: 'Password123' }, {}),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'auth.email_verification.send_failed' }),
+      );
     });
   });
 

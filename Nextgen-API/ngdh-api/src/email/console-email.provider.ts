@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EmailMessage, EmailProviderStrategy } from './email-provider.interface';
 
 /**
- * Default provider until real SMTP credentials are configured. Logs the
+ * Default provider until a real email provider is configured. Logs the
  * email instead of sending it — same honest pattern as ManualProvider for
  * payments: no fake "sent successfully" when nothing left the server.
  */
@@ -12,7 +12,7 @@ export class ConsoleEmailProvider implements EmailProviderStrategy {
 
   async send(message: EmailMessage): Promise<void> {
     this.logger.warn(
-      `SMTP is not configured — email NOT sent. Set SMTP_HOST/SMTP_USER/SMTP_PASS in .env to enable real delivery.\n` +
+      `Email is not configured — email NOT sent. Set EMAIL_PROVIDER/RESEND_API_KEY/EMAIL_SENDER or SMTP settings to enable delivery.\n` +
         `  To: ${message.to}\n  Subject: ${message.subject}\n  (${message.html.length} chars of HTML body)`,
     );
   }

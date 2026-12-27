@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
   Inject,
 } from '@nestjs/common';
@@ -454,6 +455,7 @@ export class AuthService {
         ip: meta.ip,
         userAgent: meta.userAgent,
       });
+      throw new ServiceUnavailableException('Could not send verification email. Please try again later.');
     }
   }
 
