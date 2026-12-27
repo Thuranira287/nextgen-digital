@@ -2,9 +2,9 @@
  * Seeds a super admin account and one sample published course.
  * Run with: npm run prisma:seed  (after `npx prisma migrate dev`)
  *
- * SECURITY: the seeded admin password below is a placeholder — change it
- * immediately after first login, or better, set SEED_ADMIN_PASSWORD in
- * your environment before running this script.
+ * Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in .env before running.
+ * Existing accounts with that email are promoted and their password is
+ * synchronized with SEED_ADMIN_PASSWORD.
  */
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -12,14 +12,18 @@ import * as argon2 from 'argon2';
 const prisma = new PrismaClient();
 
 async function main() {
-  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@nextgendigitalhub.org';
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMeImmediately123!';
+  const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!adminEmail) throw new Error('Set SEED_ADMIN_EMAIL in .env before seeding');
+  if (!adminPassword || adminPassword.length < 10) {
+    throw new Error('Set SEED_ADMIN_PASSWORD in .env to a value of at least 10 characters before seeding');
+  }
 
   const passwordHash = await argon2.hash(adminPassword, { type: argon2.argon2id });
 
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
-    update: {},
+    update: { passwordHash, role: 'SUPER_ADMIN', emailVerifiedAt: new Date() },
     create: {
       email: adminEmail,
       fullName: 'Super Admin',
@@ -28,7 +32,7 @@ async function main() {
       emailVerifiedAt: new Date(),
     },
   });
-  console.log(`Seeded super admin: ${admin.email} (change the password immediately)`);
+  console.log(`Seeded super admin: ${admin.email}`);
 
   const course = await prisma.course.upsert({
     where: { slug: 'digital-literacy' },

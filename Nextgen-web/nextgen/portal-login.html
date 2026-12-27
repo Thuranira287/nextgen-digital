@@ -44,9 +44,9 @@
     <button class="btn btn-ghost btn-block" id="passkey-login-btn" style="margin-bottom:18px;display:none;">🔑 Sign in with a passkey</button>
     <div class="text-center muted" style="font-size:12.5px;margin-bottom:18px;">or use your email</div>
 
-    <form id="login-form" class="form-grid auth-form active">
-      <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" required /></div>
-      <div class="field"><label for="li-password">Password</label><input id="li-password" name="password" type="password" required /></div>
+    <form id="login-form" class="form-grid auth-form active" autocomplete="on">
+      <div class="field"><label for="li-email">Email</label><input id="li-email" name="email" type="email" autocomplete="username" required /></div>
+      <div class="field"><label for="li-password">Password</label><input id="li-password" name="password" type="password" autocomplete="current-password" required /></div>
       <button class="btn btn-primary btn-lg" type="submit">Log in</button>
       <button class="btn btn-ghost" id="resend-verification-btn" type="button" style="display:none;">Resend verification email</button>
       <div class="form-status" role="status" aria-live="polite"></div>
@@ -63,13 +63,13 @@
       <div class="form-status" role="status" aria-live="polite"></div>
     </form>
 
-    <form id="register-form" class="form-grid auth-form">
-      <div class="field"><label for="re-name">Full name</label><input id="re-name" name="fullName" type="text" required /></div>
-      <div class="field"><label for="re-email">Email</label><input id="re-email" name="email" type="email" required /></div>
-      <div class="field"><label for="re-phone">Phone (optional)</label><input id="re-phone" name="phone" type="tel" /></div>
+    <form id="register-form" class="form-grid auth-form" autocomplete="on">
+      <div class="field"><label for="re-name">Full name</label><input id="re-name" name="fullName" type="text" autocomplete="name" required /></div>
+      <div class="field"><label for="re-email">Email</label><input id="re-email" name="email" type="email" autocomplete="email" required /></div>
+      <div class="field"><label for="re-phone">Phone (optional)</label><input id="re-phone" name="phone" type="tel" autocomplete="tel" /></div>
       <div class="field">
         <label for="re-password">Password</label>
-        <input id="re-password" name="password" type="password" required minlength="10" />
+        <input id="re-password" name="password" type="password" autocomplete="new-password" required minlength="10" />
         <div class="hint">At least 10 characters, with upper case, lower case, and a number.</div>
       </div>
       <button class="btn btn-primary btn-lg" type="submit">Create account</button>

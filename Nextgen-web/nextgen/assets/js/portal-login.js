@@ -29,7 +29,11 @@
           const options = await window.NGDH_API.webAuthnLoginOptions(email);
           const response = await window.NGDH_WEBAUTHN.getPasskey(options);
           await window.NGDH_API.webAuthnLoginVerify(email, response);
-          await redirectByRole();
+          const redirected = await redirectByRole(loginForm);
+          if (!redirected) {
+            passkeyBtn.disabled = false;
+            passkeyBtn.textContent = '🔑 Sign in with a passkey';
+          }
         } catch (err) {
           showStatus(loginForm, false, 'Passkey sign-in failed: ' + (err.message || 'please try again'));
           passkeyBtn.disabled = false;
@@ -51,23 +55,32 @@
       document.querySelectorAll('.auth-tab').forEach((t) => t.classList.remove('active'));
     }
 
-    async function redirectByRole() {
+    async function redirectByRole(statusForm) {
       try {
         const me = await window.NGDH_API.me();
+        if (!me || !me.role) throw new Error('Your account role could not be loaded');
         const staffRoles = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE', 'TRAINER'];
         window.location.href = staffRoles.includes(me.role) ? 'portal-admin.html' : 'portal-student.html';
-      } catch {
-        window.location.href = 'portal-student.html';
+        return true;
+      } catch (err) {
+        showStatus(statusForm, false, `Signed in, but your dashboard could not be loaded: ${err.message || 'please try again'}`);
+        return false;
       }
     }
 
     // If redirected back from Google/Microsoft with a token in the URL fragment, use it immediately.
     if (window.NGDH_API.setAccessTokenFromOAuthRedirect()) {
-      redirectByRole();
+      redirectByRole(document.getElementById('login-form'));
       return;
     }
 
-    const verificationToken = new URLSearchParams(window.location.search).get('verifyEmail');
+    const currentUrl = new URL(window.location.href);
+    const hasVerificationToken = currentUrl.searchParams.has('verifyEmail');
+    const verificationToken = currentUrl.searchParams.get('verifyEmail');
+    if (hasVerificationToken) {
+      currentUrl.searchParams.delete('verifyEmail');
+      window.history.replaceState({}, document.title, `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+    }
     if (verificationToken) {
       showForm('login');
       const statusForm = document.getElementById('login-form');
@@ -75,9 +88,11 @@
       window.NGDH_API.verifyEmail(verificationToken)
         .then(() => {
           showStatus(statusForm, true, 'Email verified — you can now log in.');
-          window.history.replaceState({}, document.title, 'portal-login.html');
         })
         .catch((err) => showStatus(statusForm, false, err.message || 'Verification link is invalid or has expired'));
+    } else if (hasVerificationToken) {
+      showForm('login');
+      showStatus(document.getElementById('login-form'), false, 'Verification link is invalid or has expired.');
     }
 
     const loginForm = document.getElementById('login-form');
@@ -98,7 +113,7 @@
           return;
         }
         showStatus(loginForm, true, 'Success — redirecting…');
-        await redirectByRole();
+        await redirectByRole(loginForm);
       } catch (err) {
         showStatus(loginForm, false, err.message || 'Login failed');
         const resendBtn = document.getElementById('resend-verification-btn');
@@ -118,7 +133,11 @@
       try {
         await window.NGDH_API.completeMfaChallenge({ challengeToken: pendingChallengeToken, code: mfaForm.code.value });
         showStatus(mfaForm, true, 'Success — redirecting…');
-        await redirectByRole();
+        const redirected = await redirectByRole(mfaForm);
+        if (!redirected) {
+          btn.disabled = false;
+          btn.textContent = 'Verify';
+        }
       } catch (err) {
         showStatus(mfaForm, false, err.message || 'Incorrect code');
         btn.disabled = false;
@@ -170,8 +189,10 @@
     });
 
     // If a session already exists (valid refresh cookie), skip straight past login.
-    window.NGDH_API.restoreSession().then((ok) => {
-      if (ok) redirectByRole();
-    });
+    if (!hasVerificationToken) {
+      window.NGDH_API.restoreSession().then((ok) => {
+        if (ok) redirectByRole(loginForm);
+      });
+    }
   });
 })();

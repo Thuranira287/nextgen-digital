@@ -45,6 +45,16 @@ node -e 'const { generateKeyPairSync } = require("node:crypto"); const { private
 ```
 
 Set `CORS_ORIGINS=http://localhost:5500` for local website development.
+Before seeding, set `SEED_ADMIN_EMAIL` and a unique
+`SEED_ADMIN_PASSWORD` of at least 10 characters in `.env`. The seed script
+creates or promotes that account, verifies its email, and synchronizes its
+password with the configured value.
+
+To send verification and other transactional email, configure
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and
+`SMTP_FROM` in `.env`. Set `EMAIL_VERIFICATION_URL` to the login page URL
+ending in `?verifyEmail=`. Without SMTP credentials, the API logs email
+instead of delivering it.
 
 ### 3. Install and migrate
 
@@ -113,7 +123,9 @@ Before production deployment:
 2. Configure real CORS origins and HTTPS cookie settings.
 3. Set secure, unique JWT, encryption, and certificate-signing keys.
 4. Apply database migrations with `npm run prisma:deploy`.
-5. Seed the initial administrator and immediately change its password.
+5. Set the intended `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env`
+   before seeding; the seed command synchronizes that account as a verified
+   Super Admin.
 6. Configure payment webhooks, SMTP, Cloudinary, OAuth, and WebAuthn values.
 7. Deploy `Nextgen-web/nextgen` as a static site behind HTTPS.
 
