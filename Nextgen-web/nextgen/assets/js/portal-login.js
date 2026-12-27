@@ -5,7 +5,8 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const currentUrl = new URL(window.location.href);
-    const adminEntry = currentUrl.searchParams.has('admin');
+    const adminEntry = currentUrl.searchParams.has('admin')
+      || currentUrl.pathname.replace(/\/+$/, '') === '/admin';
     const hasVerificationToken = currentUrl.searchParams.has('verifyEmail');
     const verificationToken = currentUrl.searchParams.get('verifyEmail');
     const hasInvitationToken = currentUrl.searchParams.has('acceptInvite');
