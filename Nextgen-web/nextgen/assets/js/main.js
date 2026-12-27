@@ -18,6 +18,60 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const mainContent = document.querySelector("main");
+    const siteFooter = document.querySelector(".site-footer");
+    const robots = document.querySelector('meta[name="robots"]')?.content || "";
+    if (mainContent && siteFooter && !robots.toLowerCase().includes("noindex")) {
+      const shareSection = document.createElement("section");
+      shareSection.className = "section section-alt share-section";
+      shareSection.setAttribute("aria-label", "Share this page");
+      shareSection.innerHTML = `
+        <div class="wrap">
+          <div class="share-panel">
+            <div class="share-copy">
+              <span class="eyebrow">Spread the word</span>
+              <h2>Share this page</h2>
+              <p>Help more people discover NextGen Digital Hub.</p>
+            </div>
+            <div class="share-actions">
+              <a class="btn btn-ghost" data-share="facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
+              <a class="btn btn-ghost" data-share="whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <a class="btn btn-ghost" data-share="x" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+            </div>
+          </div>
+        </div>`;
+      siteFooter.before(shareSection);
+
+      const getShareDetails = () => {
+        const canonical = document.querySelector('link[rel="canonical"]')?.href;
+        const url = new URL(canonical || window.location.href);
+        if (url.pathname.endsWith("/post.html")) {
+          const slug = new URL(window.location.href).searchParams.get("slug");
+          if (slug) url.searchParams.set("slug", slug);
+        }
+        url.hash = "";
+        const title = document.querySelector('meta[property="og:title"]')?.content || document.title;
+        return { url: url.toString(), title };
+      };
+
+      const updateShareLinks = () => {
+        const { url, title } = getShareDetails();
+        const facebook = new URL("https://www.facebook.com/sharer/sharer.php");
+        facebook.searchParams.set("u", url);
+        const whatsapp = new URL("https://wa.me/");
+        whatsapp.searchParams.set("text", `${title} ${url}`);
+        const x = new URL("https://twitter.com/intent/tweet");
+        x.searchParams.set("url", url);
+        x.searchParams.set("text", title);
+        shareSection.querySelector('[data-share="facebook"]').href = facebook.toString();
+        shareSection.querySelector('[data-share="whatsapp"]').href = whatsapp.toString();
+        shareSection.querySelector('[data-share="x"]').href = x.toString();
+      };
+
+      updateShareLinks();
+      shareSection.addEventListener("click", updateShareLinks);
+    }
+
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
       btn.addEventListener("click", toggleTheme);
     });

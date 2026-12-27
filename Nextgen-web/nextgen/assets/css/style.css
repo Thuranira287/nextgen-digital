@@ -338,6 +338,15 @@ html[data-theme="dark"] .accordion-item .plus::before, html[data-theme="dark"] .
 .newsletter-form input { flex: 1; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; font-size: 13.5px; }
 .newsletter-form input::placeholder { color: rgba(255,255,255,.4); }
 
+/* ---------- Page sharing ---------- */
+.share-panel { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:28px 32px; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--bg); }
+.share-copy h2 { margin:8px 0 4px; font-size:24px; }
+.share-copy p { margin:0; color:var(--ink-soft); }
+.share-actions { display:flex; flex-wrap:wrap; gap:10px; }
+@media (max-width: 720px) {
+  .share-panel { align-items:flex-start; flex-direction:column; padding:24px; }
+}
+
 /* ---------- Portal: tabs, data tables, status pills, auth screens ---------- */
 .portal-shell { min-height: calc(100vh - var(--nav-h)); background: var(--bg); }
 .portal-topbar { display:flex; align-items:center; justify-content:space-between; padding: 22px 0; border-bottom:1px solid var(--line); margin-bottom: 28px; }
