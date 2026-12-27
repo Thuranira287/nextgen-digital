@@ -99,11 +99,13 @@ Open `http://localhost:5500`.
 - API base URL: <https://nextgen-digital.onrender.com/v1>
 
 The website's production API URL is configured in `Nextgen-web/nextgen/assets/js/config.js`.
-For the API service on Render, set `CORS_ORIGINS` to
+The frontend sends browser API traffic through the same-origin `/api` Netlify
+proxy, allowing the refresh cookie to work when browsers block third-party
+cookies. For the API service on Render, set `CORS_ORIGINS` to
 `https://nextgendigitalhub.netlify.app`, `SITE_URL` to the website URL, and
-`COOKIE_SECURE=true`. Leave `COOKIE_DOMAIN` unset because the website and API
-use different domains. The API sets refresh cookies as `SameSite=None; Secure`
-in this configuration. Set the OAuth callback URLs to the Render API origin
+`COOKIE_SECURE=true`. Leave `COOKIE_DOMAIN` unset and set
+`REFRESH_COOKIE_PATH=/` so the proxied refresh cookie is sent to `/api` paths.
+Set the OAuth callback URLs to the Render API origin
 and the OAuth success redirect to
 `https://nextgendigitalhub.netlify.app/portal-login.html`.
 

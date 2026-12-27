@@ -160,7 +160,7 @@ export class AuthController {
       sameSite: secure ? 'none' : 'lax',
       domain: this.config.get('COOKIE_DOMAIN'),
       expires: expiresAt,
-      path: '/auth', // only sent to auth endpoints, minimizing exposure
+      path: this.config.get<string>('REFRESH_COOKIE_PATH') ?? '/',
     });
   }
 

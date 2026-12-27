@@ -56,7 +56,7 @@ export class WebAuthnController {
       sameSite: secure ? 'none' : 'lax',
       domain: this.config.get('COOKIE_DOMAIN'),
       expires: result.refreshExpiresAt,
-      path: '/auth',
+      path: this.config.get<string>('REFRESH_COOKIE_PATH') ?? '/',
     });
 
     return { accessToken: result.accessToken };
