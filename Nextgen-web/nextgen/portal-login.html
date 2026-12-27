@@ -63,6 +63,17 @@
       <div class="form-status" role="status" aria-live="polite"></div>
     </form>
 
+    <form id="invite-form" class="form-grid auth-form" autocomplete="on">
+      <div class="text-center" style="margin-bottom:6px;">
+        <span class="eyebrow">Staff invitation</span>
+        <p class="muted" style="font-size:13.5px;margin:8px 0 0;">Choose a password to activate your invited staff account.</p>
+      </div>
+      <div class="field"><label for="invite-password">Password</label><input id="invite-password" name="password" type="password" autocomplete="new-password" minlength="10" required /></div>
+      <div class="field"><label for="invite-confirm-password">Confirm password</label><input id="invite-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="10" required /></div>
+      <button class="btn btn-primary btn-lg" type="submit">Set password and accept invitation</button>
+      <div class="form-status" role="status" aria-live="polite"></div>
+    </form>
+
     <form id="register-form" class="form-grid auth-form" autocomplete="on">
       <div class="field"><label for="re-name">Full name</label><input id="re-name" name="fullName" type="text" autocomplete="name" required /></div>
       <div class="field"><label for="re-email">Email</label><input id="re-email" name="email" type="email" autocomplete="email" required /></div>

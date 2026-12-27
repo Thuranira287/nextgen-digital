@@ -1,13 +1,29 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UsersService } from './users.service';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { AuthService } from '../auth/auth.service';
+import { CreateStaffInvitationDto } from '../auth/dto/staff-invitation.dto';
+import type { Request } from 'express';
 
 @Controller('users')
 export class UsersController {
-  constructor(private usersService: UsersService) {}
+  constructor(private usersService: UsersService, private authService: AuthService) {}
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Post('staff-invitations')
+  createStaffInvitation(
+    @Body() dto: CreateStaffInvitationDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.authService.createStaffInvitation(dto, { userId: user.userId, role: user.role }, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  }
 
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {

@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { AuthService } from '../auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -16,10 +17,11 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     prisma = {
-      user: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+      user: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
       refreshToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       emailVerificationToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), delete: jest.fn() },
-      $transaction: jest.fn((operations: any[]) => Promise.all(operations)),
+      staffInvitationToken: { findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() },
+      $transaction: jest.fn((operations: any) => Array.isArray(operations) ? Promise.all(operations) : operations(prisma)),
     };
     audit = { record: jest.fn() };
     emailProvider = { send: jest.fn().mockResolvedValue(undefined) };
@@ -98,6 +100,96 @@ describe('AuthService', () => {
       await expect(
         service.login({ email: 'ghost@example.com', password: 'whatever123' }, {}),
       ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    describe('staff invitations', () => {
+      it('sends an invitation link without setting an administrator password', async () => {
+        prisma.user.findUnique.mockResolvedValue(null);
+        prisma.user.create.mockResolvedValue({ id: 'staff-1', email: 'trainer@example.com' });
+        prisma.staffInvitationToken.create.mockResolvedValue({});
+
+        const result = await service.createStaffInvitation(
+          { email: 'Trainer@Example.com', fullName: 'Trainer Name', role: Role.TRAINER },
+          { userId: 'admin-1', role: Role.ADMINISTRATOR },
+          {},
+        );
+
+        expect(result).toEqual({ invited: true, email: 'trainer@example.com', role: Role.TRAINER });
+        expect(prisma.user.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ passwordHash: null, emailVerifiedAt: null, role: Role.TRAINER }),
+          }),
+        );
+        expect(emailProvider.send).toHaveBeenCalledWith(
+          expect.objectContaining({ to: 'trainer@example.com', html: expect.stringContaining('acceptInvite=') }),
+        );
+      });
+
+      it('prevents an administrator from inviting another administrator', async () => {
+        prisma.user.findUnique.mockResolvedValue(null);
+
+        await expect(
+          service.createStaffInvitation(
+            { email: 'admin@example.com', fullName: 'New Admin', role: Role.ADMINISTRATOR },
+            { userId: 'admin-1', role: Role.ADMINISTRATOR },
+            {},
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(prisma.user.create).not.toHaveBeenCalled();
+      });
+
+      it('removes the pending account if its invitation email fails to send', async () => {
+        prisma.user.findUnique.mockResolvedValue(null);
+        prisma.user.create.mockResolvedValue({ id: 'staff-2', email: 'staff@example.com' });
+        prisma.staffInvitationToken.create.mockResolvedValue({});
+        emailProvider.send.mockRejectedValue(new Error('Provider unavailable'));
+
+        await expect(
+          service.createStaffInvitation(
+            { email: 'staff@example.com', fullName: 'Staff User', role: Role.VOLUNTEER },
+            { userId: 'admin-1', role: Role.ADMINISTRATOR },
+            {},
+          ),
+        ).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'staff-2' } });
+      });
+
+      it('accepts a valid invitation once and sets a password and verified email', async () => {
+        prisma.staffInvitationToken.findUnique.mockResolvedValue({
+          id: 'invite-1',
+          userId: 'staff-1',
+          tokenHash: 'unused',
+          expiresAt: new Date(Date.now() + 60_000),
+          usedAt: null,
+          user: { id: 'staff-1', email: 'staff@example.com', isActive: true },
+        });
+        prisma.staffInvitationToken.updateMany.mockResolvedValue({ count: 1 });
+        prisma.user.update.mockResolvedValue({});
+
+        const result = await service.acceptStaffInvitation({ token: 'a'.repeat(43), password: 'StrongPass123' }, {});
+
+        expect(result).toEqual({ accepted: true, email: 'staff@example.com' });
+        expect(prisma.user.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'staff-1' },
+            data: expect.objectContaining({ emailVerifiedAt: expect.any(Date), passwordHash: expect.stringMatching(/^\$argon2id\$/) }),
+          }),
+        );
+      });
+
+      it('rejects a reused or expired invitation', async () => {
+        prisma.staffInvitationToken.findUnique.mockResolvedValue({
+          id: 'invite-1',
+          userId: 'staff-1',
+          expiresAt: new Date(Date.now() + 60_000),
+          usedAt: new Date(),
+          user: { id: 'staff-1', email: 'staff@example.com', isActive: true },
+        });
+
+        await expect(
+          service.acceptStaffInvitation({ token: 'a'.repeat(43), password: 'StrongPass123' }, {}),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      });
     });
 
     it('locks the account after the configured number of failed attempts', async () => {

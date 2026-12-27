@@ -13,6 +13,8 @@
     return `<span class="pill ${map[status] || 'pill-neutral'}">${escapeHtml(status)}</span>`;
   }
 
+  let refreshLearningCourseOptions = async () => {};
+
   async function init() {
     const ok = await window.NGDH_API.restoreSession();
     if (!ok) {
@@ -56,30 +58,51 @@
 
   async function wireLearningPanel() {
     const select = document.getElementById('learning-course-select');
+    const openButton = document.getElementById('open-learning-course');
     const content = document.getElementById('learning-content');
 
-    try {
-      const enrollments = await window.NGDH_API.myEnrollments();
-      enrollments
-        .filter((e) => e.status === 'ACTIVE' || e.status === 'COMPLETED')
-        .forEach((e) => {
-          const opt = document.createElement('option');
-          opt.value = e.course.id;
-          opt.textContent = e.course.title;
-          select.appendChild(opt);
-        });
-    } catch {
-      /* handled elsewhere */
-    }
+    refreshLearningCourseOptions = refreshLearningCourses;
+    await refreshLearningCourses();
 
     select.addEventListener('change', async () => {
+      openButton.disabled = !select.value;
       if (!select.value) {
         content.innerHTML = '';
-        return;
       }
+    });
+
+    openButton.addEventListener('click', () => {
+      if (select.value) loadCourseLessons(select.value);
+    });
+
+    async function refreshLearningCourses() {
+      const selectedCourseId = select.value;
+      try {
+        const enrollments = await window.NGDH_API.myEnrollments();
+        const available = enrollments.filter((e) => e.status === 'ACTIVE' || e.status === 'COMPLETED');
+        select.replaceChildren(new Option("Select a course you're enrolled in…", ''));
+        available.forEach((e) => {
+          const option = new Option(e.course.title, e.course.id);
+          select.add(option);
+        });
+        if (available.some((e) => e.course.id === selectedCourseId)) {
+          select.value = selectedCourseId;
+        } else {
+          select.value = '';
+          content.innerHTML = '';
+        }
+        openButton.disabled = !select.value;
+      } catch (err) {
+        content.innerHTML = `<div class="empty-state">Could not load your enrolled courses: ${escapeHtml(err.message)}</div>`;
+        select.replaceChildren(new Option('Could not load enrolled courses', ''));
+        openButton.disabled = true;
+      }
+    }
+
+    async function loadCourseLessons(courseId) {
       content.innerHTML = '<div class="spinner-row">Loading lessons…</div>';
       try {
-        const lessons = await window.NGDH_API.listLessons(select.value);
+        const lessons = await window.NGDH_API.listLessons(courseId);
         if (!lessons.length) {
           content.innerHTML = '<div class="empty-state">No lessons published for this course yet.</div>';
           return;
@@ -100,7 +123,7 @@
       } catch (err) {
         content.innerHTML = `<div class="empty-state">Could not load lessons: ${escapeHtml(err.message)}</div>`;
       }
-    });
+    }
   }
 
   async function loadQuizzesForLesson(lessonId) {
@@ -366,6 +389,7 @@
     const loading = document.getElementById('enrollments-loading');
     const table = document.getElementById('enrollments-table');
     const body = document.getElementById('enrollments-body');
+    const empty = document.getElementById('enrollments-empty');
     try {
       const enrollments = await window.NGDH_API.myEnrollments();
       loading.style.display = 'none';
@@ -381,9 +405,11 @@
       document.querySelectorAll('#overview-stats .stat-mini b')[3].textContent = avgProgress + '%';
 
       if (!enrollments.length) {
-        body.parentElement.insertAdjacentHTML('afterend', '<div class="empty-state">You haven\'t enrolled in a course yet — check the Browse Courses tab.</div>');
+        table.style.display = 'none';
+        empty.style.display = '';
         return;
       }
+      empty.style.display = 'none';
       table.style.display = '';
       body.innerHTML = enrollments
         .map(
@@ -402,7 +428,8 @@
           btn.disabled = true;
           try {
             await window.NGDH_API.withdrawEnrollment(btn.getAttribute('data-withdraw'));
-            loadEnrollments();
+            await Promise.all([loadEnrollments(), loadCourses()]);
+            await refreshLearningCourseOptions();
           } catch (err) {
             alert(err.message);
             btn.disabled = false;
@@ -419,7 +446,15 @@
     const table = document.getElementById('courses-table');
     const body = document.getElementById('courses-body');
     try {
-      const courses = await window.NGDH_API.listCourses();
+      const [courses, enrollments] = await Promise.all([
+        window.NGDH_API.listCourses(),
+        window.NGDH_API.myEnrollments(),
+      ]);
+      const enrolledCourseStatuses = new Map(
+        enrollments
+          .filter((e) => e.status === 'ACTIVE' || e.status === 'COMPLETED')
+          .map((e) => [e.course.id, e.status]),
+      );
       loading.style.display = 'none';
       if (!courses.length) {
         loading.parentElement.insertAdjacentHTML('beforeend', '<div class="empty-state">No published courses yet — check back soon.</div>');
@@ -433,7 +468,7 @@
             <td>${escapeHtml(c.level)}</td>
             <td>${c.durationWeeks} weeks</td>
             <td>${c.priceCents === 0 ? 'Free' : fmtKes(c.priceCents)}</td>
-            <td><button class="btn btn-primary btn-xs" data-enroll="${c.id}">Enrol</button></td>
+            <td><button class="btn btn-primary btn-xs" data-enroll="${c.id}" ${enrolledCourseStatuses.has(c.id) ? 'disabled' : ''}>${enrolledCourseStatuses.get(c.id) === 'COMPLETED' ? 'Completed' : enrolledCourseStatuses.has(c.id) ? 'Enrolled' : 'Enrol'}</button></td>
           </tr>`,
         )
         .join('');
@@ -444,8 +479,7 @@
           btn.textContent = 'Enrolling…';
           try {
             await window.NGDH_API.enroll({ courseId: btn.getAttribute('data-enroll') });
-            btn.textContent = 'Enrolled ✓';
-            loadEnrollments();
+            await Promise.all([loadEnrollments(), loadCourses(), refreshLearningCourseOptions()]);
           } catch (err) {
             alert(err.message);
             btn.disabled = false;

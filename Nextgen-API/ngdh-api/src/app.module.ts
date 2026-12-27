@@ -26,6 +26,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard';
 import { GraphqlModule } from './graphql/graphql.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
+import { EventsModule } from './events/events.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 @Module({
@@ -70,6 +71,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
     LmsModule,
     GraphqlModule,
     CampaignsModule,
+    EventsModule,
   ],
   providers: [
     // Order matters: global rate limiting, then auth, then RBAC.

@@ -17,6 +17,8 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { EMAIL_PROVIDER } from '../email/email.module';
 import { EmailProviderStrategy } from '../email/email-provider.interface';
+import { Role } from '@prisma/client';
+import { AcceptStaffInvitationDto, CreateStaffInvitationDto } from './dto/staff-invitation.dto';
 
 interface RequestMeta {
   ip?: string;
@@ -76,6 +78,120 @@ export class AuthService {
 
     await this.issueEmailVerification(user.id, user.email, user.fullName, meta);
     return { verificationRequired: true as const, email: user.email };
+  }
+
+  async createStaffInvitation(
+    dto: CreateStaffInvitationDto,
+    actor: { userId: string; role: string },
+    meta: RequestMeta,
+  ) {
+    const creatableRoles: Role[] = [Role.FINANCE, Role.TRAINER, Role.VOLUNTEER, Role.ADMINISTRATOR];
+    if (!creatableRoles.includes(dto.role)) throw new BadRequestException('This role cannot be invited');
+    if (dto.role === Role.ADMINISTRATOR && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException('Only a Super Admin can invite Administrators');
+    }
+
+    const email = dto.email.trim().toLowerCase();
+    if (await this.prisma.user.findUnique({ where: { email } })) {
+      throw new ConflictException('An account with this email already exists');
+    }
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const user = await this.prisma.$transaction(async (tx) => {
+      const invitedUser = await tx.user.create({
+        data: {
+          email,
+          fullName: dto.fullName.trim(),
+          phone: dto.phone,
+          role: dto.role,
+          passwordHash: null,
+          emailVerifiedAt: null,
+        },
+      });
+      await tx.staffInvitationToken.create({
+        data: {
+          userId: invitedUser.id,
+          tokenHash: this.hashToken(rawToken),
+          expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+        },
+      });
+      return invitedUser;
+    });
+
+    const baseUrl =
+      this.config.get<string>('STAFF_INVITATION_URL') ??
+      `${this.config.get<string>('SITE_URL') ?? 'http://localhost:5500'}/portal-login.html?acceptInvite=`;
+    const invitationUrl = baseUrl.includes('acceptInvite=')
+      ? `${baseUrl}${encodeURIComponent(rawToken)}`
+      : `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}acceptInvite=${encodeURIComponent(rawToken)}`;
+    const safeName = dto.fullName.replace(/[&<>"']/g, (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] ?? char),
+    );
+
+    try {
+      await this.emailProvider.send({
+        to: email,
+        subject: 'Your NextGen Digital Hub staff account invitation',
+        html:
+          `<p>Hello ${safeName},</p>` +
+          `<p>You have been invited to join NextGen Digital Hub as ${dto.role.replace(/_/g, ' ')}.</p>` +
+          `<p><a href="${invitationUrl}">Accept invitation and set your password</a></p>` +
+          '<p>This link expires in 48 hours. If you were not expecting this invitation, you can ignore this email.</p>',
+      });
+    } catch (error) {
+      await this.prisma.staffInvitationToken.deleteMany({ where: { userId: user.id } });
+      await this.prisma.user.delete({ where: { id: user.id } });
+      await this.audit.record({
+        action: 'auth.staff_invitation.send_failed',
+        metadata: { email, error: error instanceof Error ? error.message : 'Unknown error' },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      throw new ServiceUnavailableException('Could not send the staff invitation email. Please try again later.');
+    }
+
+    await this.audit.record({
+      userId: actor.userId,
+      action: 'auth.staff_invitation.sent',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { role: dto.role },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    return { invited: true as const, email, role: dto.role };
+  }
+
+  async acceptStaffInvitation(dto: AcceptStaffInvitationDto, meta: RequestMeta) {
+    const stored = await this.prisma.staffInvitationToken.findUnique({
+      where: { tokenHash: this.hashToken(dto.token) },
+      include: { user: true },
+    });
+    if (!stored || stored.usedAt || stored.expiresAt < new Date() || !stored.user.isActive) {
+      throw new BadRequestException('Invalid or expired staff invitation');
+    }
+
+    const now = new Date();
+    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.staffInvitationToken.updateMany({
+        where: { id: stored.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (result.count !== 1) throw new BadRequestException('Invalid or expired staff invitation');
+      await tx.user.update({
+        where: { id: stored.userId },
+        data: { passwordHash, emailVerifiedAt: now },
+      });
+    });
+
+    await this.audit.record({
+      userId: stored.userId,
+      action: 'auth.staff_invitation.accepted',
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    return { accepted: true as const, email: stored.user.email };
   }
 
   async login(dto: LoginDto, meta: RequestMeta) {

@@ -55,6 +55,7 @@
         <thead><tr><th>Course</th><th>Status</th><th>Progress</th><th>Enrolled</th><th></th></tr></thead>
         <tbody id="enrollments-body"></tbody>
       </table></div>
+      <div class="empty-state" id="enrollments-empty" style="display:none;">You haven't enrolled in a course yet — check the Browse Courses tab.</div>
     </section>
 
     <section class="portal-panel" data-panel="courses">
@@ -70,6 +71,7 @@
         <label>Choose a course</label>
         <select id="learning-course-select"><option value="">Select a course you're enrolled in…</option></select>
       </div>
+      <button class="btn btn-primary btn-xs" id="open-learning-course" type="button" disabled>Open selected course</button>
       <div id="learning-content"></div>
     </section>
 

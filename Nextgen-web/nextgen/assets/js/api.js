@@ -67,6 +67,9 @@
     async resendEmailVerification(email) {
       return request('/auth/resend-verification', { method: 'POST', auth: false, body: { email } });
     },
+    acceptStaffInvitation({ token, password }) {
+      return request('/auth/accept-staff-invitation', { method: 'POST', auth: false, body: { token, password } });
+    },
     async login({ email, password }) {
       const data = await request('/auth/login', { method: 'POST', auth: false, body: { email, password } });
       if (data.mfaRequired) return data; // { mfaRequired: true, challengeToken } — caller must prompt for a code
@@ -140,6 +143,9 @@
     listCourses() {
       return request('/courses', { auth: false });
     },
+    listEvents() {
+      return request('/events', { auth: false });
+    },
     getCourse(slug) {
       return request(`/courses/${encodeURIComponent(slug)}`, { auth: false });
     },
@@ -187,6 +193,9 @@
     listUsers(page = 1) {
       return request(`/users?page=${page}`);
     },
+    inviteStaff(payload) {
+      return request('/users/staff-invitations', { method: 'POST', body: payload });
+    },
     updateUserRole(id, role) {
       return request(`/users/${id}/role`, { method: 'PATCH', body: { role } });
     },
@@ -198,6 +207,15 @@
     },
     createCourse(payload) {
       return request('/courses', { method: 'POST', body: payload });
+    },
+    listAllEvents() {
+      return request('/events/admin/all');
+    },
+    createEvent(payload) {
+      return request('/events', { method: 'POST', body: payload });
+    },
+    updateEvent(id, payload) {
+      return request(`/events/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload });
     },
     updateCourse(id, payload) {
       return request(`/courses/${id}`, { method: 'PATCH', body: payload });

@@ -64,6 +64,7 @@ model User {
 
   refreshTokens     RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
+  staffInvitationTokens   StaffInvitationToken[]
   auditLogs         AuditLog[]
   enrollments       Enrollment[]
   certificates      Certificate[]
@@ -159,6 +160,38 @@ model Course {
   lessons      Lesson[]
 
   @@map("courses")
+}
+
+model Event {
+  id              String    @id @default(uuid())
+  title           String
+  description     String
+  category        String
+  startsAt        DateTime
+  endsAt          DateTime?
+  location        String?
+  imageUrl        String?
+  registrationUrl String?
+  isPublished     Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([isPublished, startsAt])
+  @@map("events")
+}
+
+model StaffInvitationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("staff_invitation_tokens")
 }
 
 model Cohort {

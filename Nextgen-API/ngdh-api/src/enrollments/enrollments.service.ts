@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CertificatesService } from '../certificates/certificates.service';
@@ -15,6 +15,16 @@ export class EnrollmentsService {
     const course = await this.prisma.course.findUnique({ where: { id: courseId } });
     if (!course || !course.isPublished) throw new NotFoundException('Course not found');
 
+    const existing = await this.prisma.enrollment.findFirst({
+      where: { userId, courseId },
+      orderBy: { enrolledAt: 'desc' },
+    });
+    if (existing && existing.status !== 'WITHDRAWN') {
+      throw new ConflictException(
+        existing.status === 'COMPLETED' ? 'You have already completed this course' : 'You are already enrolled in this course',
+      );
+    }
+
     if (cohortId) {
       const cohort = await this.prisma.cohort.findUnique({ where: { id: cohortId } });
       if (!cohort || cohort.courseId !== courseId) throw new BadRequestException('Invalid cohort for this course');
@@ -25,13 +35,18 @@ export class EnrollmentsService {
       if (seatsTaken >= cohort.capacity) throw new BadRequestException('This cohort is full');
     }
 
-    const enrollment = await this.prisma.enrollment.create({
-      data: { userId, courseId, cohortId, status: 'ACTIVE' },
-    });
+    const enrollment = existing
+      ? await this.prisma.enrollment.update({
+          where: { id: existing.id },
+          data: { cohortId: cohortId ?? null, status: 'ACTIVE', progressPct: 0, completedAt: null, enrolledAt: new Date() },
+        })
+      : await this.prisma.enrollment.create({
+          data: { userId, courseId, cohortId, status: 'ACTIVE' },
+        });
 
     await this.audit.record({
       userId,
-      action: 'enrollment.created',
+      action: existing ? 'enrollment.reactivated' : 'enrollment.created',
       entityType: 'Enrollment',
       entityId: enrollment.id,
     });

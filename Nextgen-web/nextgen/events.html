@@ -32,8 +32,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/css/style.css" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Event", "name": "Intro to AI Tools for Job Seekers", "startDate": "2026-09-06T09:00:00+03:00", "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode", "eventStatus": "https://schema.org/EventScheduled", "location": {"@type": "Place", "name": "NextGen Digital Hub \u2014 Nairobi", "address": "Nairobi, Kenya"}, "organizer": {"@type": "Organization", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org"}, "description": "A free half-day session on using AI tools responsibly for job hunting and productivity."}, {"@type": "Event", "name": "Weekend Coding Bootcamp \u2014 Cohort 12", "startDate": "2026-09-20T09:00:00+03:00", "endDate": "2026-09-21T16:00:00+03:00", "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode", "eventStatus": "https://schema.org/EventScheduled", "location": {"@type": "Place", "name": "NextGen Digital Hub \u2014 Kisumu Satellite", "address": "Kisumu, Kenya"}, "organizer": {"@type": "Organization", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org"}, "description": "An intensive two-day introduction to web development for absolute beginners."}, {"@type": "Event", "name": "Cyber Safety Day for Parents & Teachers", "startDate": "2026-10-03T09:00:00+03:00", "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode", "eventStatus": "https://schema.org/EventScheduled", "location": {"@type": "Place", "name": "Kiguma Secondary School", "address": "Kenya"}, "organizer": {"@type": "Organization", "name": "NextGen Digital Hub", "url": "https://nextgendigitalhub.org"}, "description": "Practical guidance for keeping young people safe online, run with local schools."}]}</script>
 
+<script src="assets/js/events-page.js" defer></script>
 </head>
 <body>
 
@@ -103,50 +103,7 @@
 <section class="section">
   <div class="wrap">
     <div class="section-head reveal"><span class="eyebrow">Upcoming</span><h2>What's next</h2></div>
-    <div class="grid grid-3">
-      <div class="card reveal">
-      <span class="tag">Workshop</span>
-      <h3>Intro to AI Tools for Job Seekers</h3>
-      <p>A free half-day session on using AI tools responsibly for job hunting and productivity.</p>
-      <div class="meta"><span>📅 Sep 6, 2026</span><span>📍 Nairobi Hub</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-      <div class="card reveal" style="transition-delay:.5s">
-      <span class="tag">Bootcamp</span>
-      <h3>Weekend Coding Bootcamp — Cohort 12</h3>
-      <p>An intensive two-day introduction to web development for absolute beginners.</p>
-      <div class="meta"><span>📅 Sep 20–21, 2026</span><span>📍 Kisumu Satellite</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-      <div class="card reveal" style="transition-delay:.10s">
-      <span class="tag">Community</span>
-      <h3>Cyber Safety Day for Parents &amp; Teachers</h3>
-      <p>Practical guidance for keeping young people safe online, run with local schools.</p>
-      <div class="meta"><span>📅 Oct 3, 2026</span><span>📍 Kiguma Secondary School</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-      <div class="card reveal" style="transition-delay:.15s">
-      <span class="tag">Info Session</span>
-      <h3>AI Literacy Track — Open Day</h3>
-      <p>Meet trainers, see sample projects, and ask questions before enrolling.</p>
-      <div class="meta"><span>📅 Oct 12, 2026</span><span>📍 Nairobi Hub</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-      <div class="card reveal">
-      <span class="tag">Bootcamp</span>
-      <h3>Cybersecurity Fundamentals — Cohort 5</h3>
-      <p>Kickoff for the next Cybersecurity Training cohort. Orientation and placement testing.</p>
-      <div class="meta"><span>📅 Nov 2, 2026</span><span>📍 Nairobi Hub</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-      <div class="card reveal" style="transition-delay:.5s">
-      <span class="tag">Community</span>
-      <h3>Graduation &amp; Demo Day</h3>
-      <p>Coding Academy graduates present capstone projects to partners and employers.</p>
-      <div class="meta"><span>📅 Nov 21, 2026</span><span>📍 Nairobi Hub</span></div>
-      <a class="btn btn-ghost" style="margin-top:16px;" href="contact.html">Register interest</a>
-    </div>
-    </div>
+    <div class="grid grid-3" id="upcoming-events"><div class="spinner-row">Loading upcoming events…</div></div>
   </div>
 </section>
 

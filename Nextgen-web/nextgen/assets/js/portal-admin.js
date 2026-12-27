@@ -37,6 +37,7 @@
       return;
     }
     currentRole = me.role;
+    const isAdmin = ['ADMINISTRATOR', 'SUPER_ADMIN'].includes(me.role);
 
     document.getElementById('welcome-heading').textContent = `Admin Console — ${me.fullName.split(' ')[0]}`;
     document.getElementById('who-line').textContent = `${me.email} · ${me.role}`;
@@ -59,8 +60,19 @@
     if (me.role !== 'SUPER_ADMIN') {
       document.querySelector('[data-tab="users"]')?.remove();
     }
+    if (!isAdmin) {
+      document.querySelector('[data-tab="events"]')?.remove();
+      document.querySelector('[data-panel="events"]')?.remove();
+      document.querySelector('[data-tab="team"]')?.remove();
+      document.querySelector('[data-panel="team"]')?.remove();
+    }
 
     wireCourseForm();
+    if (isAdmin) {
+      wireEventForm();
+      wireStaffInviteForm();
+      loadEvents();
+    }
     wireProgressForm();
     wireRevokeForm();
     wireBlogForm();
@@ -168,15 +180,18 @@
 
   async function loadCourses() {
     const loading = document.getElementById('courses-loading');
+    const empty = document.getElementById('courses-empty');
     const table = document.getElementById('courses-table');
     const body = document.getElementById('courses-body');
     try {
       const courses = await window.NGDH_API.listAllCourses();
       loading.style.display = 'none';
       if (!courses.length) {
-        loading.insertAdjacentHTML('afterend', '<div class="empty-state">No courses yet — create one above.</div>');
+        table.style.display = 'none';
+        empty.style.display = '';
         return;
       }
+      empty.style.display = 'none';
       table.style.display = '';
       body.innerHTML = courses
         .map(
@@ -207,6 +222,112 @@
     } catch (err) {
       loading.textContent = 'Could not load courses: ' + err.message;
     }
+  }
+
+  function wireEventForm() {
+    const form = document.getElementById('event-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(form).entries());
+      const status = form.querySelector('.form-status');
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        await window.NGDH_API.createEvent({
+          title: values.title.trim(),
+          category: values.category.trim(),
+          description: values.description.trim(),
+          startsAt: new Date(values.startsAt).toISOString(),
+          endsAt: values.endsAt ? new Date(values.endsAt).toISOString() : undefined,
+          location: values.location.trim() || undefined,
+          imageUrl: values.imageUrl.trim() || undefined,
+          registrationUrl: values.registrationUrl.trim() || undefined,
+          isPublished: form.elements.isPublished.checked,
+        });
+        form.reset();
+        status.textContent = 'Event created.';
+        status.className = 'form-status show ok';
+        await loadEvents();
+      } catch (err) {
+        status.textContent = err.message || 'Could not create event';
+        status.className = 'form-status show err';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  async function loadEvents() {
+    const loading = document.getElementById('events-loading');
+    const empty = document.getElementById('events-empty');
+    const table = document.getElementById('events-table');
+    const body = document.getElementById('events-body');
+    try {
+      const events = await window.NGDH_API.listAllEvents();
+      loading.style.display = 'none';
+      if (!events.length) {
+        table.style.display = 'none';
+        empty.style.display = '';
+        return;
+      }
+      empty.style.display = 'none';
+      table.style.display = '';
+      body.innerHTML = events.map((event) => `
+        <tr>
+          <td>${escapeHtml(event.title)} <span class="muted">${escapeHtml(event.category)}</span></td>
+          <td>${fmtDate(event.startsAt)}</td>
+          <td>${escapeHtml(event.location || '—')}</td>
+          <td>${event.isPublished ? statusPill('SUCCEEDED') : statusPill('PENDING')}</td>
+          <td><button class="btn btn-xs ${event.isPublished ? 'btn-ghost' : 'btn-primary'}" data-toggle-event="${event.id}" data-published="${event.isPublished}">${event.isPublished ? 'Unpublish' : 'Publish'}</button></td>
+        </tr>
+      `).join('');
+      body.querySelectorAll('[data-toggle-event]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            await window.NGDH_API.updateEvent(button.dataset.toggleEvent, {
+              isPublished: button.dataset.published !== 'true',
+            });
+            await loadEvents();
+          } catch (err) {
+            alert(err.message);
+            button.disabled = false;
+          }
+        });
+      });
+    } catch (err) {
+      loading.textContent = `Could not load events: ${err.message}`;
+    }
+  }
+
+  function wireStaffInviteForm() {
+    const form = document.getElementById('staff-invite-form');
+    if (currentRole !== 'SUPER_ADMIN') form.querySelector('[data-super-admin-only]').remove();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(form).entries());
+      const status = form.querySelector('.form-status');
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      button.textContent = 'Sending invitation…';
+      try {
+        const result = await window.NGDH_API.inviteStaff({
+          fullName: values.fullName.trim(),
+          email: values.email.trim(),
+          phone: values.phone.trim() || undefined,
+          role: values.role,
+        });
+        form.reset();
+        status.textContent = `Invitation sent to ${result.email}. The link expires in 48 hours.`;
+        status.className = 'form-status show ok';
+      } catch (err) {
+        status.textContent = err.message || 'Could not send staff invitation';
+        status.className = 'form-status show err';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Send invitation';
+      }
+    });
   }
 
   // ---------- Enrollments (progress update) ----------

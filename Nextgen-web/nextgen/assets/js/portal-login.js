@@ -4,6 +4,18 @@
   let pendingChallengeToken = null;
 
   document.addEventListener('DOMContentLoaded', () => {
+    const currentUrl = new URL(window.location.href);
+    const adminEntry = currentUrl.searchParams.has('admin');
+    const hasVerificationToken = currentUrl.searchParams.has('verifyEmail');
+    const verificationToken = currentUrl.searchParams.get('verifyEmail');
+    const hasInvitationToken = currentUrl.searchParams.has('acceptInvite');
+    const invitationToken = currentUrl.searchParams.get('acceptInvite');
+    if (hasVerificationToken) currentUrl.searchParams.delete('verifyEmail');
+    if (hasInvitationToken) currentUrl.searchParams.delete('acceptInvite');
+    if (hasVerificationToken || hasInvitationToken) {
+      window.history.replaceState({}, document.title, `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+    }
+
     // Tab switching
     document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
       tab.addEventListener('click', () => {
@@ -55,11 +67,21 @@
       document.querySelectorAll('.auth-tab').forEach((t) => t.classList.remove('active'));
     }
 
+    if (adminEntry) {
+      document.querySelector('[data-auth-tab="register"]').remove();
+      document.querySelector('.auth-tabs').style.display = 'none';
+      document.querySelector('.auth-card > p.muted.text-center').style.display = 'none';
+    }
+
     async function redirectByRole(statusForm) {
       try {
         const me = await window.NGDH_API.me();
         if (!me || !me.role) throw new Error('Your account role could not be loaded');
         const staffRoles = ['SUPER_ADMIN', 'ADMINISTRATOR', 'FINANCE', 'TRAINER'];
+        if (adminEntry && !staffRoles.includes(me.role)) {
+          showStatus(statusForm, false, 'This account does not have administrator access.');
+          return false;
+        }
         window.location.href = staffRoles.includes(me.role) ? 'portal-admin.html' : 'portal-student.html';
         return true;
       } catch (err) {
@@ -74,13 +96,6 @@
       return;
     }
 
-    const currentUrl = new URL(window.location.href);
-    const hasVerificationToken = currentUrl.searchParams.has('verifyEmail');
-    const verificationToken = currentUrl.searchParams.get('verifyEmail');
-    if (hasVerificationToken) {
-      currentUrl.searchParams.delete('verifyEmail');
-      window.history.replaceState({}, document.title, `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
-    }
     if (verificationToken) {
       showForm('login');
       const statusForm = document.getElementById('login-form');
@@ -96,6 +111,36 @@
     }
 
     const loginForm = document.getElementById('login-form');
+    const inviteForm = document.getElementById('invite-form');
+    if (hasInvitationToken) {
+      showForm('invite');
+      if (invitationToken) {
+        inviteForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = inviteForm.querySelector('[type="submit"]');
+          const password = inviteForm.password.value;
+          if (password !== inviteForm.confirmPassword.value) {
+            showStatus(inviteForm, false, 'Passwords do not match.');
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Setting password…';
+          try {
+            const result = await window.NGDH_API.acceptStaffInvitation({ token: invitationToken, password });
+            document.getElementById('li-email').value = result.email;
+            showForm('login');
+            showStatus(loginForm, true, 'Invitation accepted. Your account is ready — log in with your new password.');
+          } catch (err) {
+            showStatus(inviteForm, false, err.message || 'This invitation is invalid or has expired.');
+            btn.disabled = false;
+            btn.textContent = 'Set password and accept invitation';
+          }
+        });
+      } else {
+        showStatus(inviteForm, false, 'Invitation link is invalid or has expired.');
+      }
+    }
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = loginForm.querySelector('[type="submit"]');
@@ -194,7 +239,7 @@
     });
 
     // If a session already exists (valid refresh cookie), skip straight past login.
-    if (!hasVerificationToken) {
+    if (!hasVerificationToken && !hasInvitationToken) {
       window.NGDH_API.restoreSession().then((ok) => {
         if (ok) redirectByRole(loginForm);
       });

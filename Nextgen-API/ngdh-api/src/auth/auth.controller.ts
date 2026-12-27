@@ -10,6 +10,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { VerifyMfaSetupDto, MfaChallengeDto, DisableMfaDto } from './dto/mfa.dto';
 import { ResendEmailVerificationDto, VerifyEmailDto } from './dto/email-verification.dto';
+import { AcceptStaffInvitationDto } from './dto/staff-invitation.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -36,6 +37,14 @@ export class AuthController {
   @Post('resend-verification')
   resendEmailVerification(@Body() dto: ResendEmailVerificationDto, @Req() req: Request) {
     return this.authService.resendEmailVerification(dto.email, this.meta(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('accept-staff-invitation')
+  acceptStaffInvitation(@Body() dto: AcceptStaffInvitationDto, @Req() req: Request) {
+    return this.authService.acceptStaffInvitation(dto, this.meta(req));
   }
 
   @Public()

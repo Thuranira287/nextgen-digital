@@ -37,6 +37,7 @@
     <div class="portal-tabs">
       <button class="portal-tab active" data-tab="analytics">Analytics</button>
       <button class="portal-tab" data-tab="courses">Courses</button>
+      <button class="portal-tab" data-tab="events">Events</button>
       <button class="portal-tab" data-tab="lms">Lessons &amp; Quizzes</button>
       <button class="portal-tab" data-tab="enrollments">Enrollments</button>
       <button class="portal-tab" data-tab="certificates">Certificates</button>
@@ -47,6 +48,7 @@
       <button class="portal-tab" data-tab="newsletter">Newsletter</button>
       <button class="portal-tab" data-tab="campaigns">Campaigns</button>
       <button class="portal-tab" data-tab="users">Users</button>
+      <button class="portal-tab" data-tab="team">Team invitations</button>
       <button class="portal-tab" data-tab="settings">Settings</button>
     </div>
 
@@ -89,9 +91,39 @@
           <div class="form-status" role="status" aria-live="polite"></div>
         </form>
       </div>
-      <div class="data-table-wrap"><div class="spinner-row" id="courses-loading">Loading courses…</div><table class="data-table" id="courses-table" style="display:none;">
+      <div class="data-table-wrap"><div class="spinner-row" id="courses-loading">Loading courses…</div><div class="empty-state" id="courses-empty" style="display:none;">No courses yet — create one above.</div><table class="data-table" id="courses-table" style="display:none;">
         <thead><tr><th>Title</th><th>Slug</th><th>Level</th><th>Weeks</th><th>Published</th><th></th></tr></thead>
         <tbody id="courses-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Events -->
+    <section class="portal-panel" data-panel="events">
+      <div class="card" style="margin-bottom:20px;">
+        <h3 style="font-size:15px;margin-bottom:14px;">Create an event</h3>
+        <form id="event-form" class="form-grid">
+          <div class="field-row">
+            <div class="field"><label>Title</label><input name="title" required maxlength="160" /></div>
+            <div class="field"><label>Category</label><input name="category" required maxlength="80" placeholder="Workshop, Bootcamp, Community" /></div>
+          </div>
+          <div class="field"><label>Description</label><textarea name="description" required minlength="10" maxlength="4000"></textarea></div>
+          <div class="field-row">
+            <div class="field"><label>Starts</label><input name="startsAt" type="datetime-local" required /></div>
+            <div class="field"><label>Ends (optional)</label><input name="endsAt" type="datetime-local" /></div>
+          </div>
+          <div class="field"><label>Location or online venue</label><input name="location" maxlength="200" /></div>
+          <div class="field-row">
+            <div class="field"><label>Image URL (optional)</label><input name="imageUrl" type="url" maxlength="2048" /></div>
+            <div class="field"><label>Registration URL (optional)</label><input name="registrationUrl" type="url" maxlength="2048" /></div>
+          </div>
+          <label class="checkbox-row"><input name="isPublished" type="checkbox" /> Publish on the public events page</label>
+          <button class="btn btn-primary" type="submit" style="width:fit-content;">Create event</button>
+          <div class="form-status" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+      <div class="data-table-wrap"><div class="spinner-row" id="events-loading">Loading events…</div><div class="empty-state" id="events-empty" style="display:none;">No events yet — create one above.</div><table class="data-table" id="events-table" style="display:none;">
+        <thead><tr><th>Event</th><th>Starts</th><th>Location</th><th>Published</th><th></th></tr></thead>
+        <tbody id="events-body"></tbody>
       </table></div>
     </section>
 
@@ -278,6 +310,31 @@
       <div id="campaign-preview" style="display:none;margin-top:20px;">
         <h4 style="font-size:14px;margin-bottom:8px;" id="campaign-preview-title">Preview</h4>
         <iframe id="campaign-preview-frame" sandbox title="Campaign preview" style="width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff;"></iframe>
+      </div>
+    </section>
+
+    <!-- Team invitations -->
+    <section class="portal-panel" data-panel="team">
+      <div class="card" style="max-width:680px;margin-bottom:20px;">
+        <h3 style="font-size:15px;margin-bottom:8px;">Invite a trainer, volunteer, or staff member</h3>
+        <p class="muted" style="font-size:13px;margin:0 0 14px;">They'll receive a one-time email link to set their own password. Invitations expire after 48 hours.</p>
+        <form id="staff-invite-form" class="form-grid">
+          <div class="field-row">
+            <div class="field"><label>Full name</label><input name="fullName" required minlength="2" maxlength="120" /></div>
+            <div class="field"><label>Email</label><input name="email" type="email" autocomplete="email" required maxlength="254" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Phone (optional)</label><input name="phone" type="tel" maxlength="32" /></div>
+            <div class="field"><label>Account role</label><select name="role" required>
+              <option value="TRAINER">Trainer</option>
+              <option value="VOLUNTEER">Volunteer</option>
+              <option value="FINANCE">Finance staff</option>
+              <option value="ADMINISTRATOR" data-super-admin-only>Administrator</option>
+            </select></div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:fit-content;">Send invitation</button>
+          <div class="form-status" role="status" aria-live="polite"></div>
+        </form>
       </div>
     </section>
 
