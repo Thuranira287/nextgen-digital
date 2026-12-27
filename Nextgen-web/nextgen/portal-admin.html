@@ -89,7 +89,7 @@
           </div>
           <div class="field"><label>Description</label><textarea name="description" required minlength="10"></textarea></div>
           <div class="field-row">
-            <div class="field"><label>Level</label><select name="level"><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option></select></div>
+            <div class="field"><label>Level</label><select name="level"><option value="BEGINNER">Beginner</option><option value="BEGINNER_INTERMEDIATE">Beginner–Intermediate</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option><option value="ALL_LEVELS">All levels</option></select></div>
             <div class="field"><label>Duration (weeks)</label><input name="durationWeeks" type="number" min="1" max="52" value="8" required /></div>
           </div>
           <div class="field"><label>Price (KES, 0 = free)</label><input name="priceKes" type="number" min="0" value="0" /></div>
@@ -356,8 +356,9 @@
 
     <!-- Users -->
     <section class="portal-panel" data-panel="users">
+      <p class="muted">Deactivation blocks login and revokes sessions. Archiving also marks the account inactive while preserving learning, certificate, and donation records.</p>
       <div class="data-table-wrap"><div class="spinner-row" id="users-loading">Loading users…</div><table class="data-table" id="users-table" style="display:none;">
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Joined</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th>Joined</th><th>Actions</th></tr></thead>
         <tbody id="users-body"></tbody>
       </table></div>
     </section>

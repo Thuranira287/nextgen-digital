@@ -205,6 +205,9 @@
     deactivateUser(id) {
       return request(`/users/${id}/deactivate`, { method: 'PATCH' });
     },
+    archiveUser(id) {
+      return request(`/users/${id}/archive`, { method: 'DELETE' });
+    },
     listAllCourses() {
       return request('/courses/admin/all');
     },

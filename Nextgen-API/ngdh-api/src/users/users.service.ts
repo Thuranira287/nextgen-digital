@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { Role } from '@prisma/client';
@@ -14,6 +14,7 @@ const SAFE_USER_SELECT = {
   avatarUrl: true,
   role: true,
   isActive: true,
+  archivedAt: true,
   emailVerifiedAt: true,
   createdAt: true,
 } as const;
@@ -37,7 +38,17 @@ export class UsersService {
     return { items, total, page, pageSize };
   }
 
-  async updateRole(targetUserId: string, role: Role, actingAdminId: string) {    const user = await this.prisma.user.update({
+  async updateRole(targetUserId: string, role: Role, actingAdminId: string) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true, isActive: true },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+    if (existing.role === Role.SUPER_ADMIN && role !== Role.SUPER_ADMIN && existing.isActive) {
+      await this.assertAnotherActiveSuperAdminRemains(targetUserId);
+    }
+
+    const user = await this.prisma.user.update({
       where: { id: targetUserId },
       data: { role },
       select: SAFE_USER_SELECT,
@@ -52,11 +63,33 @@ export class UsersService {
     return user;
   }
 
-  async deactivate(targetUserId: string, actingAdminId: string) {
-    const user = await this.prisma.user.update({
+  async deactivate(targetUserId: string, actingAdminId: string, actingAdminRole: string) {
+    if (targetUserId === actingAdminId) {
+      throw new ConflictException('You cannot deactivate your own account');
+    }
+    const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      data: { isActive: false },
-      select: SAFE_USER_SELECT,
+      select: { id: true, role: true, isActive: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.role === Role.SUPER_ADMIN) {
+      if (actingAdminRole !== Role.SUPER_ADMIN) {
+        throw new ForbiddenException('Only a super administrator can deactivate another super administrator');
+      }
+      if (target.isActive) await this.assertAnotherActiveSuperAdminRemains(targetUserId);
+    }
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: { isActive: false },
+        select: SAFE_USER_SELECT,
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: targetUserId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return updated;
     });
     await this.audit.record({
       userId: actingAdminId,
@@ -65,6 +98,53 @@ export class UsersService {
       entityId: targetUserId,
     });
     return user;
+  }
+
+  async archive(targetUserId: string, actingAdminId: string, actingAdminRole: string) {
+    if (targetUserId === actingAdminId) {
+      throw new ConflictException('You cannot archive your own account');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true, isActive: true, archivedAt: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.archivedAt) return this.findById(targetUserId);
+    if (target.role === Role.SUPER_ADMIN) {
+      if (actingAdminRole !== Role.SUPER_ADMIN) {
+        throw new ForbiddenException('Only a super administrator can archive another super administrator');
+      }
+      if (target.isActive) await this.assertAnotherActiveSuperAdminRemains(targetUserId);
+    }
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const archived = await tx.user.update({
+        where: { id: targetUserId },
+        data: { isActive: false, archivedAt: new Date() },
+        select: SAFE_USER_SELECT,
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: targetUserId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return archived;
+    });
+    await this.audit.record({
+      userId: actingAdminId,
+      action: 'user.archived',
+      entityType: 'User',
+      entityId: targetUserId,
+    });
+    return user;
+  }
+
+  private async assertAnotherActiveSuperAdminRemains(targetUserId: string) {
+    const remaining = await this.prisma.user.count({
+      where: { id: { not: targetUserId }, role: Role.SUPER_ADMIN, isActive: true },
+    });
+    if (remaining === 0) {
+      throw new ConflictException('The last active super administrator cannot be removed or deactivated');
+    }
   }
 
   /**
@@ -106,26 +186,34 @@ export class UsersService {
    * certificates) keeps pointing at the now-anonymized row rather than
    * being deleted out from under a foreign key.
    */
-  async deleteMyAccount(userId: string) {    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+  async deleteMyAccount(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
+    if (user.role === Role.SUPER_ADMIN && user.isActive) {
+      await this.assertAnotherActiveSuperAdminRemains(userId);
+    }
 
     const anonymizedEmail = `deleted-${userId}@anonymized.invalid`;
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        email: anonymizedEmail,
-        fullName: 'Deleted User',
-        phone: null,
-        passwordHash: null,
-        isActive: false,
-        mfaEnabled: false,
-        mfaSecretEncrypted: null,
-        mfaRecoveryCodesHashed: [],
-        googleId: null,
-        microsoftId: null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: anonymizedEmail,
+          fullName: 'Deleted User',
+          phone: null,
+          passwordHash: null,
+          isActive: false,
+          archivedAt: new Date(),
+          mfaEnabled: false,
+          mfaSecretEncrypted: null,
+          mfaRecoveryCodesHashed: [],
+          googleId: null,
+          microsoftId: null,
+        },
+      });
+      await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.webAuthnCredential.deleteMany({ where: { userId } });
     });
-    await this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.audit.record({ userId, action: 'user.account_deleted' });
 
     return { deleted: true };

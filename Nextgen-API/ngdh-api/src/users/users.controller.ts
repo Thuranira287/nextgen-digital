@@ -64,6 +64,12 @@ export class UsersController {
   @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
   @Patch(':id/deactivate')
   deactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: AuthenticatedUser) {
-    return this.usersService.deactivate(id, admin.userId);
+    return this.usersService.deactivate(id, admin.userId, admin.role);
+  }
+
+  @Roles(Role.ADMINISTRATOR, Role.SUPER_ADMIN)
+  @Delete(':id/archive')
+  archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: AuthenticatedUser) {
+    return this.usersService.archive(id, admin.userId, admin.role);
   }
 }

@@ -39,26 +39,26 @@
 
   async function init() {
     if (!await window.NGDH_API.restoreSession()) {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
       return;
     }
     try {
       const user = await window.NGDH_API.me();
       if (user.role !== 'VOLUNTEER') {
         const roleDashboards = {
-          SUPER_ADMIN: 'portal-admin.html',
-          ADMINISTRATOR: 'portal-admin.html',
-          FINANCE: 'portal-admin.html',
-          TRAINER: 'trainer-dashboard.html',
+          SUPER_ADMIN: '/admin',
+          ADMINISTRATOR: '/admin',
+          FINANCE: '/admin',
+          TRAINER: '/trainer',
         };
-        window.location.href = roleDashboards[user.role] || 'portal-student.html';
+        window.location.href = roleDashboards[user.role] || '/student/dashboard';
         return;
       }
       document.getElementById('welcome-heading').textContent = `Volunteer Dashboard — ${user.fullName.split(' ')[0]}`;
       document.getElementById('who-line').textContent = `${user.email} · Volunteer`;
       document.getElementById('logout-btn').addEventListener('click', async () => {
         await window.NGDH_API.logout();
-        window.location.href = 'portal-login.html';
+        window.location.href = '/student';
       });
       const [application] = await Promise.all([
         window.NGDH_API.myVolunteerApplication(),
@@ -66,7 +66,7 @@
       ]);
       renderApplication(application);
     } catch {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
     }
   }
 

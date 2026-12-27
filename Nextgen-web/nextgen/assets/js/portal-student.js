@@ -4,6 +4,13 @@
   const fmtKes = (cents) => `KES ${(cents / 100).toLocaleString()}`;
   const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const formatCourseLevel = (level) => ({
+    BEGINNER: 'Beginner',
+    BEGINNER_INTERMEDIATE: 'Beginner–Intermediate',
+    INTERMEDIATE: 'Intermediate',
+    ADVANCED: 'Advanced',
+    ALL_LEVELS: 'All levels',
+  }[level] || level);
 
   function statusPill(status) {
     const map = {
@@ -18,7 +25,7 @@
   async function init() {
     const ok = await window.NGDH_API.restoreSession();
     if (!ok) {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
       return;
     }
 
@@ -26,16 +33,16 @@
     try {
       me = await window.NGDH_API.me();
     } catch {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
       return;
     }
 
     const roleDashboards = {
-      SUPER_ADMIN: 'portal-admin.html',
-      ADMINISTRATOR: 'portal-admin.html',
-      FINANCE: 'portal-admin.html',
-      TRAINER: 'trainer-dashboard.html',
-      VOLUNTEER: 'volunteer-dashboard.html',
+      SUPER_ADMIN: '/admin',
+      ADMINISTRATOR: '/admin',
+      FINANCE: '/admin',
+      TRAINER: '/trainer',
+      VOLUNTEER: '/volunteer',
     };
     if (roleDashboards[me.role]) {
       window.location.href = roleDashboards[me.role];
@@ -47,7 +54,7 @@
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await window.NGDH_API.logout();
-      window.location.href = 'index.html';
+      window.location.href = '/student';
     });
 
     // Tabs
@@ -477,7 +484,7 @@
         .map(
           (c) => `<tr>
             <td>${escapeHtml(c.title)}</td>
-            <td>${escapeHtml(c.level)}</td>
+            <td>${escapeHtml(formatCourseLevel(c.level))}</td>
             <td>${c.durationWeeks} weeks</td>
             <td>${c.priceCents === 0 ? 'Free' : fmtKes(c.priceCents)}</td>
             <td><button class="btn btn-primary btn-xs" data-enroll="${c.id}" ${enrolledCourseStatuses.has(c.id) ? 'disabled' : ''}>${enrolledCourseStatuses.get(c.id) === 'COMPLETED' ? 'Completed' : enrolledCourseStatuses.has(c.id) ? 'Enrolled' : 'Enrol'}</button></td>

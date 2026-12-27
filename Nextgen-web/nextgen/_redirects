@@ -2,6 +2,9 @@
 # httpOnly refresh cookie even when third-party cookies are restricted.
 /api/*  https://nextgen-digital.onrender.com/v1/:splat  200
 /admin  /portal-login.html?admin=1  200
+/admin/dashboard  /portal-admin.html  200
+/student  /portal-login.html  200
+/student/dashboard  /portal-student.html  200
 /trainer  /trainer-dashboard.html  200
 /volunteer  /volunteer-dashboard.html  200
 

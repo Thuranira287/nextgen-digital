@@ -36,6 +36,7 @@ model User {
   passwordHash      String? // null for accounts that only use OAuth/passkeys (future)
   role              Role      @default(STUDENT)
   isActive          Boolean   @default(true)
+  archivedAt        DateTime?
 
   // Brute-force / account lockout
   failedLoginCount  Int       @default(0)
@@ -138,8 +139,10 @@ model AuditLog {
 
 enum CourseLevel {
   BEGINNER
+  BEGINNER_INTERMEDIATE
   INTERMEDIATE
   ADVANCED
+  ALL_LEVELS
 }
 
 model Course {

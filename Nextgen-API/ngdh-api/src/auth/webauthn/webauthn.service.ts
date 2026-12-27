@@ -100,7 +100,9 @@ export class WebAuthnService {
   async loginOptions(email: string) {
     const normalized = email.toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email: normalized } });
-    const credentials = user ? await this.prisma.webAuthnCredential.findMany({ where: { userId: user.id } }) : [];
+    const credentials = user?.isActive
+      ? await this.prisma.webAuthnCredential.findMany({ where: { userId: user.id } })
+      : [];
 
     const options = await generateAuthenticationOptions({
       rpID: this.rpID,
@@ -117,7 +119,7 @@ export class WebAuthnService {
     const expectedChallenge = await this.consumeChallenge(normalized);
 
     const user = await this.prisma.user.findUnique({ where: { email: normalized } });
-    if (!user) throw new UnauthorizedException('Passkey sign-in failed');
+    if (!user || !user.isActive) throw new UnauthorizedException('Passkey sign-in failed');
 
     const credential = await this.prisma.webAuthnCredential.findUnique({ where: { credentialId: response.id } });
     if (!credential || credential.userId !== user.id) {

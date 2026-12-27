@@ -87,7 +87,7 @@ describe('WebAuthnService', () => {
 
     it('rejects login when the presented credential does not belong to the account named in the request', async () => {
       prisma.webAuthnChallenge.findUnique.mockResolvedValue({ subject: 'user@example.com', challenge: 'c', expiresAt: new Date(Date.now() + 60_000) });
-      prisma.user.findUnique.mockResolvedValue({ id: 'user1' });
+      prisma.user.findUnique.mockResolvedValue({ id: 'user1', isActive: true });
       prisma.webAuthnCredential.findUnique.mockResolvedValue({ id: 'cred-row-1', userId: 'someone-else', credentialId: 'cred-abc' });
 
       await expect(service.verifyLogin('user@example.com', { id: 'cred-abc' } as any)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -95,7 +95,7 @@ describe('WebAuthnService', () => {
 
     it('advances the stored counter after a successful login, to detect cloned-authenticator replay next time', async () => {
       prisma.webAuthnChallenge.findUnique.mockResolvedValue({ subject: 'user@example.com', challenge: 'c', expiresAt: new Date(Date.now() + 60_000) });
-      prisma.user.findUnique.mockResolvedValue({ id: 'user1' });
+      prisma.user.findUnique.mockResolvedValue({ id: 'user1', isActive: true });
       prisma.webAuthnCredential.findUnique.mockResolvedValue({ id: 'cred-row-1', userId: 'user1', credentialId: 'cred-abc', publicKey: Buffer.from([1]), counter: 5, transports: [] });
       verifyAuthenticationResponse.mockResolvedValue({ verified: true, authenticationInfo: { newCounter: 6 } });
 
@@ -105,6 +105,14 @@ describe('WebAuthnService', () => {
       expect(prisma.webAuthnCredential.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'cred-row-1' }, data: expect.objectContaining({ counter: 6 }) }),
       );
+    });
+
+    it('rejects passkey login for a deactivated account', async () => {
+      prisma.webAuthnChallenge.findUnique.mockResolvedValue({ subject: 'user@example.com', challenge: 'c', expiresAt: new Date(Date.now() + 60_000) });
+      prisma.user.findUnique.mockResolvedValue({ id: 'user1', isActive: false });
+
+      await expect(service.verifyLogin('user@example.com', { id: 'cred-abc' } as any)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(prisma.webAuthnCredential.findUnique).not.toHaveBeenCalled();
     });
   });
 

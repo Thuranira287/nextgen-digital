@@ -7,6 +7,13 @@
   const fmtKes = (cents) => `KES ${(cents / 100).toLocaleString()}`;
   const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const formatCourseLevel = (level) => ({
+    BEGINNER: 'Beginner',
+    BEGINNER_INTERMEDIATE: 'Beginner–Intermediate',
+    INTERMEDIATE: 'Intermediate',
+    ADVANCED: 'Advanced',
+    ALL_LEVELS: 'All levels',
+  }[level] || level);
 
   function statusPill(status) {
     const map = {
@@ -18,33 +25,35 @@
   }
 
   let currentRole = null;
+  let currentUserId = null;
 
   async function init() {
     const ok = await window.NGDH_API.restoreSession();
     if (!ok) {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/admin';
       return;
     }
     let me;
     try {
       me = await window.NGDH_API.me();
     } catch {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/admin';
       return;
     }
     if (!STAFF_ROLES.includes(me.role)) {
       window.location.href =
-        me.role === 'TRAINER' ? 'trainer-dashboard.html' : me.role === 'VOLUNTEER' ? 'volunteer-dashboard.html' : 'portal-student.html';
+        me.role === 'TRAINER' ? '/trainer' : me.role === 'VOLUNTEER' ? '/volunteer' : '/student/dashboard';
       return;
     }
     currentRole = me.role;
+    currentUserId = me.id;
     const isAdmin = ['ADMINISTRATOR', 'SUPER_ADMIN'].includes(me.role);
 
     document.getElementById('welcome-heading').textContent = `Admin Console — ${me.fullName.split(' ')[0]}`;
     document.getElementById('who-line').textContent = `${me.email} · ${me.role}`;
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await window.NGDH_API.logout();
-      window.location.href = 'index.html';
+      window.location.href = '/admin';
     });
 
     document.querySelectorAll('.portal-tab').forEach((tab) => {
@@ -201,7 +210,7 @@
           (c) => `<tr>
             <td>${escapeHtml(c.title)}</td>
             <td><code>${escapeHtml(c.slug)}</code></td>
-            <td>${escapeHtml(c.level)}</td>
+            <td>${escapeHtml(formatCourseLevel(c.level))}</td>
             <td>${c.durationWeeks}</td>
             <td>${c.isPublished ? statusPill('SUCCEEDED') : statusPill('PENDING')}</td>
             <td><button class="btn btn-xs ${c.isPublished ? 'btn-ghost' : 'btn-primary'}" data-toggle-publish="${c.id}" data-published="${c.isPublished}">${c.isPublished ? 'Unpublish' : 'Publish'}</button></td>
@@ -1038,9 +1047,10 @@
                 ${ALL_ROLES.map((r) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}
               </select>
             </td>
-            <td>${u.isActive ? statusPill('SUCCEEDED') : statusPill('FAILED')}</td>
+            <td>${u.archivedAt ? statusPill('ARCHIVED') : u.isActive ? statusPill('SUCCEEDED') : statusPill('FAILED')}</td>
             <td>${fmtDate(u.createdAt)}</td>
-            <td>${u.isActive ? `<button class="btn btn-ghost btn-xs" data-deactivate="${u.id}" style="border-color:#c22a2a;color:#c22a2a;">Deactivate</button>` : ''}</td>
+            <td>${u.isActive && u.id !== currentUserId ? `<button class="btn btn-ghost btn-xs" data-deactivate="${u.id}" style="border-color:#c22a2a;color:#c22a2a;">Deactivate</button>` : ''}
+              ${!u.archivedAt && u.id !== currentUserId ? `<button class="btn btn-ghost btn-xs" data-archive="${u.id}" style="border-color:#7c2d12;color:#7c2d12;">Archive</button>` : ''}</td>
           </tr>`,
         )
         .join('');
@@ -1060,7 +1070,7 @@
       });
       body.querySelectorAll('[data-deactivate]').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          if (!confirm('Deactivate this user? They will no longer be able to log in.')) return;
+          if (!confirm('Deactivate this user now? This immediately blocks access and revokes active sessions.')) return;
           btn.disabled = true;
           try {
             await window.NGDH_API.deactivateUser(btn.getAttribute('data-deactivate'));
@@ -1069,6 +1079,19 @@
             alert(err.message);
             btn.disabled = false;
           }
+        });
+        body.querySelectorAll('[data-archive]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('Archive this account? Login will be disabled, but learning, certificate, donation, and audit records will be retained. This cannot be undone from this screen.')) return;
+            btn.disabled = true;
+            try {
+              await window.NGDH_API.archiveUser(btn.getAttribute('data-archive'));
+              loadUsers();
+            } catch (err) {
+              alert(err.message);
+              btn.disabled = false;
+            }
+          });
         });
       });
     } catch (err) {

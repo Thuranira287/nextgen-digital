@@ -90,30 +90,30 @@
 
   async function init() {
     if (!await window.NGDH_API.restoreSession()) {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
       return;
     }
     try {
       const user = await window.NGDH_API.me();
       if (user.role !== 'TRAINER') {
         const roleDashboards = {
-          SUPER_ADMIN: 'portal-admin.html',
-          ADMINISTRATOR: 'portal-admin.html',
-          FINANCE: 'portal-admin.html',
-          VOLUNTEER: 'volunteer-dashboard.html',
+          SUPER_ADMIN: '/admin',
+          ADMINISTRATOR: '/admin',
+          FINANCE: '/admin',
+          VOLUNTEER: '/volunteer',
         };
-        window.location.href = roleDashboards[user.role] || 'portal-student.html';
+        window.location.href = roleDashboards[user.role] || '/student/dashboard';
         return;
       }
       document.getElementById('welcome-heading').textContent = `Trainer Dashboard — ${user.fullName.split(' ')[0]}`;
       document.getElementById('who-line').textContent = `${user.email} · Trainer`;
       document.getElementById('logout-btn').addEventListener('click', async () => {
         await window.NGDH_API.logout();
-        window.location.href = 'portal-login.html';
+        window.location.href = '/student';
       });
       await loadCourses();
     } catch {
-      window.location.href = 'portal-login.html';
+      window.location.href = '/student';
     }
   }
 

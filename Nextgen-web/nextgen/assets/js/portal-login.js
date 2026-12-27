@@ -5,8 +5,9 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const currentUrl = new URL(window.location.href);
-    const adminEntry = currentUrl.searchParams.has('admin')
-      || currentUrl.pathname.replace(/\/+$/, '') === '/admin';
+    const currentPath = currentUrl.pathname.replace(/\/+$/, '') || '/';
+    const adminEntry = currentUrl.searchParams.has('admin') || currentPath === '/admin';
+    const studentEntry = currentPath === '/student';
     const hasVerificationToken = currentUrl.searchParams.has('verifyEmail');
     const verificationToken = currentUrl.searchParams.get('verifyEmail');
     const hasInvitationToken = currentUrl.searchParams.has('acceptInvite');
@@ -71,7 +72,16 @@
     if (adminEntry) {
       document.querySelector('[data-auth-tab="register"]').remove();
       document.querySelector('.auth-tabs').style.display = 'none';
+      document.getElementById('login-eyebrow').textContent = 'Administrator Portal';
+      document.getElementById('login-heading').textContent = 'Admin Sign In';
+      document.getElementById('login-description').textContent = 'Sign in with an administrator account to manage NextGen Digital Hub.';
       document.querySelector('.auth-card > p.muted.text-center').style.display = 'none';
+      const portalSwitch = document.getElementById('portal-switch');
+      portalSwitch.innerHTML = 'Need the learner portal? <a href="/student">Go to student sign in</a>';
+    } else if (studentEntry) {
+      document.getElementById('login-eyebrow').textContent = 'Student Portal';
+      document.getElementById('login-heading').textContent = 'Student Sign In';
+      document.getElementById('login-description').textContent = 'Log in to enroll in courses and continue your learning.';
     }
 
     async function redirectByRole(statusForm) {
@@ -83,6 +93,10 @@
           showStatus(statusForm, false, 'This account does not have administrator access.');
           return false;
         }
+        if (!adminEntry && adminRoles.includes(me.role)) {
+          showStatus(statusForm, false, 'Administrator accounts must sign in through the admin portal at /admin.');
+          return false;
+        }
         const dashboardByRole = {
           SUPER_ADMIN: 'portal-admin.html',
           ADMINISTRATOR: 'portal-admin.html',
@@ -90,7 +104,10 @@
           TRAINER: 'trainer-dashboard.html',
           VOLUNTEER: 'volunteer-dashboard.html',
         };
-        window.location.href = dashboardByRole[me.role] || 'portal-student.html';
+        const dashboard = dashboardByRole[me.role];
+        window.location.href = dashboard
+          ? me.role === 'TRAINER' ? '/trainer' : me.role === 'VOLUNTEER' ? '/volunteer' : '/admin/dashboard'
+          : '/student/dashboard';
         return true;
       } catch (err) {
         showStatus(statusForm, false, `Signed in, but your dashboard could not be loaded: ${err.message || 'please try again'}`);
