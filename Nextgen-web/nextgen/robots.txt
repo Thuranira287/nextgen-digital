@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://nextgendigitalhub.org/sitemap.xml
+Sitemap: https://nextgendigitalhub.netlify.app/sitemap.xml

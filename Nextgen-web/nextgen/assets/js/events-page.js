@@ -54,7 +54,7 @@
           ...(event.location ? { location: { '@type': 'Place', name: event.location } } : {}),
           ...(event.imageUrl ? { image: event.imageUrl } : {}),
           eventStatus: 'https://schema.org/EventScheduled',
-          organizer: { '@type': 'Organization', name: 'NextGen Digital Hub', url: 'https://nextgendigitalhub.org' },
+          organizer: { '@type': 'Organization', name: 'NextGen Digital Hub', url: 'https://nextgendigitalhub.netlify.app' },
         })),
       });
       document.head.appendChild(eventSchema);

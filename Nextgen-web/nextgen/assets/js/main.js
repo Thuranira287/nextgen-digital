@@ -1,4 +1,3 @@
-/* NextGen Digital Hub — shared behavior */
 (function () {
   "use strict";
 
